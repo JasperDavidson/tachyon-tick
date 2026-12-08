@@ -1,1 +1,6 @@
 data/
+
+# Binaries & build artifacts
+*.o
+*.out
+build/
