@@ -2,3 +2,6 @@ CompileFlags:
   Compiler: /opt/homebrew/opt/llvm/bin/clang++
   Add:
     - -std=c++26
+    # clangd may resolve relative paths from the project root or the file's folder
+    - -Iinc
+    - -I../inc

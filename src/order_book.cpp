@@ -14,92 +14,71 @@
 // - Note that order reference numbers are unique, so we can maintain a global mapping
 // -- Use a naive hashmap for now but, impl a mapping to dense ids in the future
 
-#include <cstdint>
-#include <map>
-#include <optional>
-#include <unordered_map>
+#include "order_book.hpp"
 
-enum class Side : uint8_t { Bid, Ask };
+// SymbolInfo
 
-struct Order {
-    Side side;
-    uint32_t price;
-    uint32_t qty;
+std::optional<uint32_t> SymbolInfo::get_best_bid() {
+    if (bid_levels.empty())
+        return std::nullopt;
+    return bid_levels.rbegin()->first;
+}
 
-    explicit Order(Side side, uint32_t price, uint32_t qty) : side(side), price(price), qty(qty) {}
-};
+std::optional<uint32_t> SymbolInfo::get_best_ask() {
+    if (ask_levels.empty())
+        return std::nullopt;
+    return ask_levels.begin()->first;
+}
 
-class SymbolInfo {
-  public:
-    std::optional<uint32_t> get_best_bid() {
-        if (bid_levels.empty())
-            return std::nullopt;
-        return bid_levels.rbegin()->first;
+std::optional<uint64_t> SymbolInfo::get_bid_level_size(uint32_t price) {
+    auto price_it = bid_levels.find(price);
+    if (price_it == bid_levels.end())
+        return std::nullopt;
+    return price_it->second;
+}
+
+std::optional<uint64_t> SymbolInfo::get_ask_level_size(uint32_t price) {
+    auto price_it = ask_levels.find(price);
+    if (price_it == ask_levels.end())
+        return std::nullopt;
+    return price_it->second;
+}
+
+void SymbolInfo::update_side(Side side, uint32_t price, int64_t delta) {
+    auto &levels = side == Side::Bid ? bid_levels : ask_levels;
+    levels[price] += delta;
+
+    if (levels[price] == 0)
+        levels.erase(price);
+}
+
+// OrderBook
+
+void OrderBook::register_symbol(uint16_t stock) { symbol_map.try_emplace(stock); }
+
+void OrderBook::add_order(uint64_t order_ref, uint16_t stock, Side side, uint32_t price, uint32_t qty) {
+    SymbolInfo &order_sym = symbol_map.at(stock);
+    order_sym.update_side(side, price, qty);
+
+    order_map.try_emplace(order_ref, side, price, qty);
+}
+
+void OrderBook::delete_order(uint64_t order_ref, uint16_t stock) {
+    Order &del_order = order_map.at(order_ref);
+    SymbolInfo &order_sym = symbol_map.at(stock);
+
+    order_sym.update_side(del_order.side, del_order.price, -static_cast<int64_t>(del_order.qty));
+    order_map.erase(order_ref);
+}
+
+void OrderBook::update_order(uint64_t order_ref, uint16_t stock, uint32_t exec_qty) {
+    Order &updated_order = order_map.at(order_ref);
+    if (updated_order.qty == exec_qty) {
+        delete_order(order_ref, stock);
+        return;
     }
-    std::optional<uint32_t> get_best_ask() {
-        if (ask_levels.empty())
-            return std::nullopt;
-        return ask_levels.begin()->first;
-    }
+    SymbolInfo &order_sym = symbol_map.at(stock);
 
-    std::optional<uint64_t> get_bid_level_size(uint32_t price) {
-        auto price_it = bid_levels.find(price);
-        if (price_it == bid_levels.end())
-            return std::nullopt;
-        return price_it->second;
-    }
-    std::optional<uint64_t> get_ask_level_size(uint32_t price) {
-        auto price_it = ask_levels.find(price);
-        if (price_it == ask_levels.end())
-            return std::nullopt;
-        return price_it->second;
-    }
-
-    void update_side(Side side, uint32_t price, int64_t delta) {
-        auto &levels = side == Side::Bid ? bid_levels : ask_levels;
-        levels[price] += delta;
-
-        if (levels[price] == 0)
-            levels.erase(price);
-    }
-
-  private:
-    std::map<uint32_t, uint64_t> bid_levels; // <price, qty>
-    std::map<uint32_t, uint64_t> ask_levels;
-};
-
-class OrderBook {
-  public:
-    void register_symbol(uint16_t stock) { symbol_map.try_emplace(stock); }
-
-    void add_order(uint64_t order_ref, uint16_t stock, Side side, uint32_t price, uint32_t qty) {
-        SymbolInfo &order_sym = symbol_map.at(stock);
-        order_sym.update_side(side, price, qty);
-
-        order_map.try_emplace(order_ref, side, price, qty);
-    }
-
-    void delete_order(uint64_t order_ref, uint16_t stock) {
-        Order &del_order = order_map.at(order_ref);
-        SymbolInfo &order_sym = symbol_map.at(stock);
-
-        order_sym.update_side(del_order.side, del_order.price, -static_cast<int64_t>(del_order.qty));
-        order_map.erase(order_ref);
-    }
-
-    void update_order(uint64_t order_ref, uint16_t stock, uint32_t exec_qty) {
-        Order &updated_order = order_map.at(order_ref);
-        if (updated_order.qty == exec_qty) {
-            delete_order(order_ref, stock);
-            return;
-        }
-        SymbolInfo &order_sym = symbol_map.at(stock);
-
-        order_sym.update_side(updated_order.side, updated_order.price, -static_cast<int64_t>(exec_qty));
-        updated_order.qty -= exec_qty;
-    }
-
-  private:
-    std::unordered_map<uint64_t, Order> order_map;
-    std::unordered_map<uint16_t, SymbolInfo> symbol_map;
-};
+    order_sym.update_side(updated_order.side, updated_order.price, -static_cast<int64_t>(exec_qty));
+    updated_order.qty -= exec_qty;
+}

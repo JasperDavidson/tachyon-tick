@@ -12,6 +12,8 @@
 // - We need to convert from big to little endian. We can use std::byteswap for most of this, except the timestamp we'll
 // need to handle since it's 6 bytes, may still be able to use byteswap though placing inside uint64_t
 
+#include "parser.hpp"
+
 #include <bit>
 #include <cassert>
 #include <cstddef>
@@ -20,10 +22,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <unordered_map>
 #include <vector>
 
-uint64_t read_arb_byteswap(const void *src, size_t &offset, size_t num_bytes) {
+// Only used in this file, so keep it out of the header
+static uint64_t read_arb_byteswap(const void *src, size_t offset, size_t num_bytes) {
     assert(1 <= num_bytes && num_bytes <= 8);
 
     const std::byte *ptr = static_cast<const std::byte *>(src) + offset;
@@ -35,66 +37,75 @@ uint64_t read_arb_byteswap(const void *src, size_t &offset, size_t num_bytes) {
         val = std::byteswap(val);
 
     // Shift out the leftover zeroes
-    offset += num_bytes;
     return val >> ((8 - num_bytes) * 8);
 }
 
-class ItchParser {
-  public:
-    ItchParser(const std::filesystem::path &itch_path) : itch_path(itch_path) {}
+ItchParser::ItchParser(const std::filesystem::path &itch_path) : itch_path(itch_path) {}
 
-    int parse() {
-        std::ifstream file(itch_path, std::ios::binary);
-        if (!file) {
-            std::cerr << "Failed to read file";
-            return -1;
-        }
-        const auto file_size = std::filesystem::file_size(itch_path);
-        std::vector<char> buffer(file_size);
+int ItchParser::parse() {
+    std::ifstream file(itch_path, std::ios::binary);
+    if (!file) {
+        std::cerr << "Failed to read file";
+        return -1;
+    }
+    const auto file_size = std::filesystem::file_size(itch_path);
+    std::vector<char> buffer(file_size);
 
-        if (file.read(buffer.data(), file_size)) {
-            std::cout << "Successfully read " << file.gcount() << " bytes.\n";
-        } else {
-            std::cerr << "Failed to read file";
-            return -1;
-        }
-
-        size_t offset = 0;
-        while (offset + 2 <= buffer.size()) {
-            size_t msg_len = read_arb_byteswap(buffer.data(), offset, 2);
-
-            if (msg_len == 0) {
-                printf("Empty message received");
-                break;
-            }
-
-            char msg_type = buffer[offset++];
-            if (offset + msg_len > buffer.size()) {
-                printf("Truncrated final message: type %c\n", msg_type);
-                break;
-            }
-            ++type_count[msg_type];
-
-            offset += (msg_len - 1);
-        }
-
-        for (const auto &[msg_type, cnt] : type_count) {
-            printf("msg_type = %c, count = %zu\n", msg_type, cnt);
-        }
-
-        return 1;
+    if (file.read(buffer.data(), file_size)) {
+        std::cout << "Successfully read " << file.gcount() << " bytes.\n";
+    } else {
+        std::cerr << "Failed to read file";
+        return -1;
     }
 
-  private:
-    const std::filesystem::path itch_path;
-    std::unordered_map<char, size_t> type_count;
-};
+    size_t offset = 0;
+    while (offset + 2 <= buffer.size()) {
+        size_t msg_len = read_arb_byteswap(buffer.data(), offset, 2);
+        offset += 2;
 
-int main() {
-    const std::filesystem::path itch_path = "data/raw/S120825.slice500M.itch";
+        if (msg_len == 0) {
+            printf("Empty message received\n");
+            break;
+        }
+        if (offset + msg_len > buffer.size()) {
+            printf("Truncrated final message\n");
+            break;
+        }
 
-    ItchParser parser(itch_path);
-    parser.parse();
+        char msg_type = buffer[offset];
+        ++type_count[msg_type];
 
-    return 0;
+        uint64_t timestamp;
+        if (msg_type == 'A' || msg_type == 'F') {
+            uint16_t stock = read_arb_byteswap(buffer.data(), offset + 1, 2);
+            timestamp = read_arb_byteswap(buffer.data(), offset + 5, 6);
+            uint64_t order_ref = read_arb_byteswap(buffer.data(), offset + 11, 8);
+            Side side = read_arb_byteswap(buffer.data(), offset + 19, 1) == 'B' ? Side::Bid : Side::Ask;
+            uint32_t qty = read_arb_byteswap(buffer.data(), offset + 20, 4);
+            uint32_t price = read_arb_byteswap(buffer.data(), offset + 32, 4);
+
+            book.add_order(order_ref, stock, side, price, qty);
+        } else if (msg_type == 'D') {
+            uint16_t stock = read_arb_byteswap(buffer.data(), offset + 1, 2);
+            timestamp = read_arb_byteswap(buffer.data(), offset + 5, 6);
+            uint64_t order_ref = read_arb_byteswap(buffer.data(), offset + 11, 8);
+
+            book.delete_order(order_ref, stock);
+        } else if (msg_type == 'E' || msg_type == 'X') {
+            uint16_t stock = read_arb_byteswap(buffer.data(), offset + 1, 2);
+            timestamp = read_arb_byteswap(buffer.data(), offset + 5, 6);
+            uint64_t order_ref = read_arb_byteswap(buffer.data(), offset + 11, 8);
+            uint32_t exec_qty = read_arb_byteswap(buffer.data(), offset + 19, 4);
+
+            book.update_order(order_ref, stock, exec_qty);
+        }
+
+        offset += msg_len;
+    }
+
+    for (const auto &[msg_type, cnt] : type_count) {
+        printf("msg_type = %c, count = %zu\n", msg_type, cnt);
+    }
+
+    return 1;
 }
