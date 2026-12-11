@@ -15,6 +15,7 @@
 // -- Use a naive hashmap for now but, impl a mapping to dense ids in the future
 
 #include "order_book.hpp"
+#include <cstdint>
 
 // SymbolInfo
 
@@ -55,6 +56,7 @@ void SymbolInfo::update_side(Side side, uint32_t price, int64_t delta) {
 // OrderBook
 
 void OrderBook::register_symbol(uint16_t stock) { symbol_map.try_emplace(stock); }
+bool OrderBook::is_registered(uint16_t stock) { return symbol_map.contains(stock); };
 
 void OrderBook::add_order(uint64_t order_ref, uint16_t stock, Side side, uint32_t price, uint32_t qty) {
     SymbolInfo &order_sym = symbol_map.at(stock);
@@ -81,4 +83,11 @@ void OrderBook::update_order(uint64_t order_ref, uint16_t stock, uint32_t exec_q
 
     order_sym.update_side(updated_order.side, updated_order.price, -static_cast<int64_t>(exec_qty));
     updated_order.qty -= exec_qty;
+}
+
+void OrderBook::replace_order(uint16_t stock, uint64_t old_ref, uint64_t new_ref, uint32_t new_price,
+                              uint32_t new_qty) {
+    Order &rep_order = order_map.at(old_ref);
+    add_order(new_ref, stock, rep_order.side, new_price, new_qty);
+    delete_order(old_ref, stock);
 }
