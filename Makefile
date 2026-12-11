@@ -24,7 +24,7 @@ TARGET    := $(BUILD_DIR)/$(NAME)
 OBJS      := $(patsubst %.cpp,$(OBJ_DIR)/%.o,$(SRCS))
 DEPS      := $(OBJS:.o=.d)
 
-CXXFLAGS_COMMON := -std=c++23 -Wall -Wextra -Wpedantic -Wshadow -MMD -MP
+CXXFLAGS_COMMON := -std=c++26 -Wall -Wextra -Wpedantic -Wshadow -MMD -MP
 
 ifeq ($(MODE),debug)
 CXXFLAGS_MODE := -O0 -g3 -fsanitize=address,undefined -fno-omit-frame-pointer
