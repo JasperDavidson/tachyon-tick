@@ -1,8 +1,11 @@
+#pragma once
+
 #include "oracle_book.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
+#include <utility>
 
 #ifdef NDEBUG
 #define INVARIANT_MSG(cond, fmt, ...) ((void)0)
@@ -42,3 +45,29 @@ class OracleValidator {
     void uncrossed_invariant_check(uint64_t ts, const char *caller, uint16_t loc);
     void matching_invariant_check(uint64_t ts, uint64_t ref, uint16_t loc);
 };
+
+// The differential validator will replay the parsed messages between both the oracle book and a constructed Book and
+// check set equality
+
+template <InspectableBook B> class DiffValidator {
+  public:
+    explicit DiffValidator(B &&book) : book(std::move(book)) {}
+
+    void diff_check(uint16_t loc);
+
+    void register_symbol(uint64_t ts, uint16_t loc);
+    bool is_registered(uint16_t loc);
+
+    void on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
+    void on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
+    void on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
+    void on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price, uint32_t qty);
+    void on_delete(uint64_t ts, uint16_t loc, uint64_t ref);
+    void on_action(uint64_t ts, uint16_t loc, char trading_state);
+
+  private:
+    OracleBook oracle;
+    B book;
+};
+
+#include "validator.tpp"

@@ -4,15 +4,16 @@
 #include <map>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 #include "concepts.hpp"
 
 enum class Side : uint8_t { Bid, Ask };
 
 struct Order {
-    Side side;
     uint32_t price;
     uint32_t qty;
+    Side side;
 
     explicit Order(Side side, uint32_t price, uint32_t qty) : side(side), price(price), qty(qty) {}
 };
@@ -27,6 +28,9 @@ class SymbolInfo {
 
     void update_side(Side side, uint32_t price, int64_t delta);
 
+    const std::map<uint32_t, uint64_t> &get_bid_levels() const { return bid_levels; }
+    const std::map<uint32_t, uint64_t> &get_ask_levels() const { return ask_levels; }
+
   private:
     std::map<uint32_t, uint64_t> bid_levels; // <price, qty>
     std::map<uint32_t, uint64_t> ask_levels;
@@ -37,8 +41,6 @@ class OracleBook {
     void register_symbol(uint16_t loc);
     bool is_registered(uint16_t loc);
 
-    const Order &get_order(uint64_t ref) const { return order_map.at(ref); }
-
     void add_order(uint64_t order_ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
     void execute_order(uint64_t order_ref, uint16_t loc, uint32_t exec_qty);
     void replace_order(uint64_t old_ref, uint64_t new_ref, uint16_t loc, uint32_t new_price, uint32_t new_qty);
@@ -47,6 +49,18 @@ class OracleBook {
     std::optional<uint32_t> get_best_bid(uint16_t loc);
     std::optional<uint32_t> get_best_ask(uint16_t loc);
 
+    std::vector<uint64_t> get_refs();
+    std::vector<uint16_t> get_locs();
+    bool contains_order(uint64_t ref) { return order_map.contains(ref); }
+
+    const Order &get_order(uint64_t ref) const { return order_map.at(ref); }
+    char get_order_side(uint64_t ref) const { return get_order(ref).side == Side::Bid ? 'B' : 'S'; }
+    uint32_t get_order_price(uint64_t ref) const { return get_order(ref).price; }
+    uint32_t get_order_qty(uint64_t ref) const { return get_order(ref).qty; }
+
+    const std::map<uint32_t, uint64_t> &get_bid_levels(uint16_t loc) const;
+    const std::map<uint32_t, uint64_t> &get_ask_levels(uint16_t loc) const;
+
   private:
     void insert_order(uint64_t order_ref, uint16_t loc, Side side, uint32_t price, uint32_t qty);
 
@@ -54,4 +68,4 @@ class OracleBook {
     std::unordered_map<uint16_t, SymbolInfo> symbol_map;
 };
 
-static_assert(Book<OracleBook>, "Oracle must satisfy the Book concept");
+static_assert(InspectableBook<OracleBook>, "Oracle must satisfy the Inspectable Book concept");

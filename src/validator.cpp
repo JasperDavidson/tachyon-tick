@@ -18,6 +18,8 @@ How will we check our two core invariants?
 - We can guard against (1) and (2) with the same wait since they share the same stall window
 */
 
+static_assert(EventSink<OracleValidator>, "The oracle validator must satisfy the Event Sink concept");
+
 void OracleValidator::uncrossed_invariant_check(uint64_t ts, [[maybe_unused]] const char *caller, uint16_t loc) {
     const auto &loc_activity = activity_map[loc];
     if (loc_activity.trading && loc_activity.last_resumed + 10000000 < ts) {

@@ -118,3 +118,33 @@ std::optional<uint32_t> OracleBook::get_best_ask(uint16_t loc) {
     SymbolInfo &sym_info = symbol_map.at(loc);
     return sym_info.get_best_ask();
 }
+
+std::vector<uint64_t> OracleBook::get_refs() {
+    std::vector<uint64_t> order_refs;
+    order_refs.reserve(order_map.size());
+
+    for (const auto &[ref, order] : order_map)
+        order_refs.push_back(ref);
+
+    return order_refs;
+}
+
+std::vector<uint16_t> OracleBook::get_locs() {
+    std::vector<uint16_t> locs;
+    locs.reserve(symbol_map.size());
+
+    for (const auto &[loc, symbol] : symbol_map)
+        locs.push_back(loc);
+
+    return locs;
+}
+
+const std::map<uint32_t, uint64_t> &OracleBook::get_bid_levels(uint16_t loc) const {
+    const auto &sym_info = symbol_map.at(loc);
+    return sym_info.get_bid_levels();
+}
+
+const std::map<uint32_t, uint64_t> &OracleBook::get_ask_levels(uint16_t loc) const {
+    const auto &sym_info = symbol_map.at(loc);
+    return sym_info.get_ask_levels();
+}
