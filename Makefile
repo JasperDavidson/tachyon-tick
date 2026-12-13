@@ -10,7 +10,7 @@
 # Override the compiler with e.g. make CXX=/opt/homebrew/opt/llvm/bin/clang++
 
 NAME ?= parse
-SRCS ?= src/main.cpp src/parser.cpp src/order_book.cpp
+SRCS ?= src/main.cpp src/oracle_book.cpp src/validator.cpp
 MODE ?= release
 
 # make predefines CXX=c++, so a plain ?= would never take effect

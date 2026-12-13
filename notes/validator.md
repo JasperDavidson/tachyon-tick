@@ -1,0 +1,21 @@
+# Order Book Validation
+
+## Goals
+A good order book validator is able to ensure that the order book state correctly reflects the state machine described by the ITCH data being parsed. This is crucial in order to give the models accurate data, and optimize the order book itself further.
+
+The validator is broken into two parts:
+    1. Invariant validation: At every update, ensure that a set of invariants still hold true, unless it is in a state where they are allowed to be broken (i.e. a crossed book is allowed while a symbol is up for auction)
+    2. Update-by-update validation: After every message that updates the order book in some way, perform validation that the new state correctly reflects the update
+
+The strategy is then that the oracle order book is verified through invariant validation, and then more optimized order books are verified by comparing update-by-update against the oracle book
+
+## Relevant State
+The oracle is verified by the invariants, but for the invariants to satisfy transitivity, thus allowing more optimized order books to satisfy the same invariants, we verify the _entire_ state of the book. Specifically, for every order in the oracle book we should be able to find it's exact partner in the new book. This is then checked the opposite direction to ensure set equality. Order encapsulating: (order reference number, side, price, remaining quantity). In addition, for every symbol, for every side, ensure the price levels are the same, and at each price level the quantity is the same, between the oracle book and the optimized book. This allows us to cleanly separate the invariants that should be checked only against the oracle, and the update-by-update checking that can be done against the oracle in order to maintain those invariants as well.
+
+## Invariant Validation
+
+*Uncrossed-book Invariant:* The core invariant that must be true is the "uncrossed-book invariant" which states that the best bid price ($p_bid$) is always less than the best ask price ($p_ask$). Note that if $p_bid >= p_ask$ then they orders should have already matched, and a trade gone through, thus the order book is "crossed" and incorrect (assuming the matching engine itself is correct, which is a safe assumption for NASDAQ data). The uncrossed invariant can safely be untrue when a symbol is undergoing an auction. In this case orders pile up on the book, but until the auction clears the order book may be crossed.
+
+Note that auctions occur leading up to regular trading hours start, leading up to regular trading hours end, and after a Halt/Pause/Quote message is sent out. For the auctions before the beginning and end of regular trading hours this invariant is expected to _still be upheld_ since continuous trading is still in action; there is merely second side-auction book (see NOII messages). However, we do need to account for a $H/P/Q -> T$ transition, in which case a symbol _did_ have continuous trading disabled, and thus the book could be crossed. Ideally, there would be some deterministic way in order to conclude that an auction and it's $C$ orders have fully cleared, unfortunately it is not guaranteed that the final $Q$ order comes anywhere specifically in relation to the non-printable $C$s. However, we can measure how long it takes for the book to become uncrossed by calculating the settle time as $t_{settle} = t_{uncrossed} - t_{resumed}$. $t_{settle}$ appears to have a max of about $4 ms$ across the data analyzed, so currently the validator waits $10 ms$ before enforcing the the uncrossed-book invariant again.
+
+*Correct-matching Invariant*: We can also provide numerical guarantees of the base oracle through the invariant that any $E$ message (a message signifying that some quantity of an order was executed) _must_ have matched at the current best price on it's side. Thus, the $E$ price must be equal to the best bid/ask. However, note that since auction orders are not cleared immediately on our end, if $E$ messages come in during the auction clearing timeframe (receiving $C$ orders), then it is possible that the best bid/ask is a _stale_ order. Unfortunately, there is no way to guarantee that an auction as fully cleared. Running experiments on the data showed that this type of failure should also be effectively bounded by the same $10 ms$ as above.

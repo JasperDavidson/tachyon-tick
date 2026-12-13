@@ -5,6 +5,8 @@
 #include <optional>
 #include <unordered_map>
 
+#include "concepts.hpp"
+
 enum class Side : uint8_t { Bid, Ask };
 
 struct Order {
@@ -30,17 +32,26 @@ class SymbolInfo {
     std::map<uint32_t, uint64_t> ask_levels;
 };
 
-class OrderBook {
+class OracleBook {
   public:
-    void register_symbol(uint16_t stock);
-    bool is_registered(uint16_t stock);
+    void register_symbol(uint16_t loc);
+    bool is_registered(uint16_t loc);
 
-    void add_order(uint64_t order_ref, uint16_t stock, Side side, uint32_t price, uint32_t qty);
-    void delete_order(uint64_t order_ref, uint16_t stock);
-    void update_order(uint64_t order_ref, uint16_t stock, uint32_t exec_qty);
-    void replace_order(uint16_t stock, uint64_t old_ref, uint64_t new_ref, uint32_t new_price, uint32_t new_qty);
+    const Order &get_order(uint64_t ref) const { return order_map.at(ref); }
+
+    void add_order(uint64_t order_ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
+    void execute_order(uint64_t order_ref, uint16_t loc, uint32_t exec_qty);
+    void replace_order(uint64_t old_ref, uint64_t new_ref, uint16_t loc, uint32_t new_price, uint32_t new_qty);
+    void delete_order(uint16_t loc, uint64_t order_ref);
+
+    std::optional<uint32_t> get_best_bid(uint16_t loc);
+    std::optional<uint32_t> get_best_ask(uint16_t loc);
 
   private:
+    void insert_order(uint64_t order_ref, uint16_t loc, Side side, uint32_t price, uint32_t qty);
+
     std::unordered_map<uint64_t, Order> order_map;
     std::unordered_map<uint16_t, SymbolInfo> symbol_map;
 };
+
+static_assert(Book<OracleBook>, "Oracle must satisfy the Book concept");

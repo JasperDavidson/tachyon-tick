@@ -14,8 +14,9 @@
 // - Note that order reference numbers are unique, so we can maintain a global mapping
 // -- Use a naive hashmap for now but, impl a mapping to dense ids in the future
 
-#include "order_book.hpp"
+#include "oracle_book.hpp"
 #include <cstdint>
+#include <stdexcept>
 
 // SymbolInfo
 
@@ -47,47 +48,73 @@ std::optional<uint64_t> SymbolInfo::get_ask_level_size(uint32_t price) {
 
 void SymbolInfo::update_side(Side side, uint32_t price, int64_t delta) {
     auto &levels = side == Side::Bid ? bid_levels : ask_levels;
-    levels[price] += delta;
+    if (delta >= 0) {
+        if (delta > 0)
+            levels[price] += static_cast<uint64_t>(delta);
+        return;
+    }
 
-    if (levels[price] == 0)
-        levels.erase(price);
+    auto level = levels.find(price);
+    // Negate in unsigned arithmetic so INT64_MIN is safe.
+    const uint64_t decrement = -static_cast<uint64_t>(delta);
+    if (level == levels.end() || level->second < decrement)
+        throw std::underflow_error("Price level quantity underflow");
+
+    level->second -= decrement;
+    if (level->second == 0)
+        levels.erase(level);
 }
 
-// OrderBook
+// OracleBook
 
-void OrderBook::register_symbol(uint16_t stock) { symbol_map.try_emplace(stock); }
-bool OrderBook::is_registered(uint16_t stock) { return symbol_map.contains(stock); };
+void OracleBook::register_symbol(uint16_t loc) { symbol_map.try_emplace(loc); }
+bool OracleBook::is_registered(uint16_t loc) { return symbol_map.contains(loc); };
 
-void OrderBook::add_order(uint64_t order_ref, uint16_t stock, Side side, uint32_t price, uint32_t qty) {
-    SymbolInfo &order_sym = symbol_map.at(stock);
+void OracleBook::add_order(uint64_t order_ref, uint16_t loc, char side, uint32_t price, uint32_t qty) {
+    insert_order(order_ref, loc, side == 'B' ? Side::Bid : Side::Ask, price, qty);
+}
+
+void OracleBook::insert_order(uint64_t order_ref, uint16_t loc, Side side, uint32_t price, uint32_t qty) {
+    SymbolInfo &order_sym = symbol_map.at(loc);
     order_sym.update_side(side, price, qty);
 
     order_map.try_emplace(order_ref, side, price, qty);
 }
 
-void OrderBook::delete_order(uint64_t order_ref, uint16_t stock) {
-    Order &del_order = order_map.at(order_ref);
-    SymbolInfo &order_sym = symbol_map.at(stock);
-
-    order_sym.update_side(del_order.side, del_order.price, -static_cast<int64_t>(del_order.qty));
-    order_map.erase(order_ref);
-}
-
-void OrderBook::update_order(uint64_t order_ref, uint16_t stock, uint32_t exec_qty) {
+void OracleBook::execute_order(uint64_t order_ref, uint16_t loc, uint32_t exec_qty) {
     Order &updated_order = order_map.at(order_ref);
+    if (exec_qty > updated_order.qty)
+        throw std::underflow_error("Execution exceeds remaining order quantity");
     if (updated_order.qty == exec_qty) {
-        delete_order(order_ref, stock);
+        delete_order(loc, order_ref);
         return;
     }
-    SymbolInfo &order_sym = symbol_map.at(stock);
+    SymbolInfo &order_sym = symbol_map.at(loc);
 
     order_sym.update_side(updated_order.side, updated_order.price, -static_cast<int64_t>(exec_qty));
     updated_order.qty -= exec_qty;
 }
 
-void OrderBook::replace_order(uint16_t stock, uint64_t old_ref, uint64_t new_ref, uint32_t new_price,
-                              uint32_t new_qty) {
+void OracleBook::replace_order(uint64_t old_ref, uint64_t new_ref, uint16_t loc, uint32_t new_price, uint32_t new_qty) {
     Order &rep_order = order_map.at(old_ref);
-    add_order(new_ref, stock, rep_order.side, new_price, new_qty);
-    delete_order(old_ref, stock);
+    insert_order(new_ref, loc, rep_order.side, new_price, new_qty);
+    delete_order(loc, old_ref);
+}
+
+void OracleBook::delete_order(uint16_t loc, uint64_t order_ref) {
+    Order &del_order = order_map.at(order_ref);
+    SymbolInfo &order_sym = symbol_map.at(loc);
+
+    order_sym.update_side(del_order.side, del_order.price, -static_cast<int64_t>(del_order.qty));
+    order_map.erase(order_ref);
+}
+
+std::optional<uint32_t> OracleBook::get_best_bid(uint16_t loc) {
+    SymbolInfo &sym_info = symbol_map.at(loc);
+    return sym_info.get_best_bid();
+}
+
+std::optional<uint32_t> OracleBook::get_best_ask(uint16_t loc) {
+    SymbolInfo &sym_info = symbol_map.at(loc);
+    return sym_info.get_best_ask();
 }
