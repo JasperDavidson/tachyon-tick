@@ -60,8 +60,8 @@ template <InspectableBook B> void DiffValidator<B>::diff_check([[maybe_unused]] 
 
     const auto check_levels = [loc](uint16_t symbol, const char *side, const auto &expected, const auto &actual) {
         INVARIANT_MSG(expected.size() == actual.size(),
-                      "%s level count mismatch (event loc=%u, loc=%u, oracle=%zu, candidate=%zu)", side, loc,
-                      symbol, expected.size(), actual.size());
+                      "%s level count mismatch (event loc=%u, loc=%u, oracle=%zu, candidate=%zu)", side, loc, symbol,
+                      expected.size(), actual.size());
         for (const auto &[o_pair, b_pair] : std::views::zip(expected, actual)) {
             const auto &[o_price, o_qty] = o_pair;
             const auto &[b_price, b_qty] = b_pair;
@@ -108,6 +108,12 @@ void DiffValidator<B>::on_execute([[maybe_unused]] uint64_t ts, uint64_t ref, ui
     oracle.execute_order(ref, loc, qty);
     book.execute_order(ref, loc, qty);
     diff_check(loc);
+}
+
+template <InspectableBook B>
+void DiffValidator<B>::on_execute_with_price(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty,
+                                             [[maybe_unused]] uint32_t exec_price, [[maybe_unused]] bool printable) {
+    on_execute(ts, ref, loc, qty);
 }
 
 template <InspectableBook B> void DiffValidator<B>::on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {

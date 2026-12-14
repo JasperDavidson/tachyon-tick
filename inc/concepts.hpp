@@ -8,12 +8,13 @@
 
 template <typename S>
 concept EventSink = requires(S s, uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, char side, uint32_t price,
-                             uint32_t qty, char trading_state) {
+                             uint32_t qty, bool printable, char trading_state) {
     { s.register_symbol(ts, loc) } -> std::same_as<void>;
     { s.is_registered(loc) } -> std::same_as<bool>;
 
     s.on_add(ts, ref, loc, side, price, qty);
     s.on_execute(ts, ref, loc, qty);
+    s.on_execute_with_price(ts, ref, loc, qty, price, printable);
     s.on_cancel(ts, ref, loc, qty);
     s.on_replace(ts, ref, new_ref, loc, price, qty);
     s.on_delete(ts, loc, ref);

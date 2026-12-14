@@ -97,10 +97,15 @@ int ItchParser::parse(EventSink auto &s) {
             uint64_t order_ref = read_arb_byteswap(buffer.data(), offset + 11, 8);
             uint32_t qty = read_arb_byteswap(buffer.data(), offset + 19, 4);
 
-            if (msg_type == 'X')
+            if (msg_type == 'C') {
+                bool printable = buffer[offset + 31] == 'Y';
+                uint32_t exec_price = read_arb_byteswap(buffer.data(), offset + 32, 4);
+                s.on_execute_with_price(timestamp, order_ref, stock, qty, exec_price, printable);
+            } else if (msg_type == 'X') {
                 s.on_cancel(timestamp, order_ref, stock, qty);
-            else
+            } else {
                 s.on_execute(timestamp, order_ref, stock, qty);
+            }
         } else if (msg_type == 'U') {
             uint64_t old_ref = read_arb_byteswap(buffer.data(), offset + 11, 8);
             uint64_t new_ref = read_arb_byteswap(buffer.data(), offset + 19, 8);

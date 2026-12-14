@@ -58,6 +58,12 @@ void OracleValidator::on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32
     oracle.execute_order(ref, loc, qty);
 }
 
+void OracleValidator::on_execute_with_price([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty,
+                                            [[maybe_unused]] uint32_t exec_price, [[maybe_unused]] bool printable) {
+    // Auction fills can arrive out of price priority. Reduce the resting order at its own price.
+    oracle.execute_order(ref, loc, qty);
+}
+
 void OracleValidator::on_cancel([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
     oracle.execute_order(ref, loc, qty);
 }

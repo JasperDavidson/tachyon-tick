@@ -28,6 +28,8 @@ class OracleValidator {
 
     void on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
     void on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
+    void on_execute_with_price(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty, uint32_t exec_price,
+                               bool printable);
     void on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
     void on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price, uint32_t qty);
     void on_delete(uint64_t ts, uint16_t loc, uint64_t ref);
@@ -60,6 +62,8 @@ template <InspectableBook B> class DiffValidator {
 
     void on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
     void on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
+    void on_execute_with_price(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty, uint32_t exec_price,
+                               bool printable);
     void on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
     void on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price, uint32_t qty);
     void on_delete(uint64_t ts, uint16_t loc, uint64_t ref);
