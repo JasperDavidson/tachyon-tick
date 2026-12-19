@@ -85,7 +85,7 @@ template <InspectableBook B> void DiffValidator<B>::register_symbol([[maybe_unus
     diff_check(loc);
 }
 
-template <InspectableBook B> bool DiffValidator<B>::is_registered(uint16_t loc) {
+template <InspectableBook B> bool DiffValidator<B>::is_registered(uint16_t loc) const {
     const bool registered = oracle.is_registered(loc);
 #ifndef NDEBUG
     const bool candidate_registered = book.is_registered(loc);

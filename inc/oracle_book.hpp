@@ -20,11 +20,11 @@ struct Order {
 
 class SymbolInfo {
   public:
-    std::optional<uint32_t> get_best_bid();
-    std::optional<uint32_t> get_best_ask();
+    std::optional<uint32_t> get_best_bid() const;
+    std::optional<uint32_t> get_best_ask() const;
 
-    std::optional<uint64_t> get_bid_level_size(uint32_t price);
-    std::optional<uint64_t> get_ask_level_size(uint32_t price);
+    std::optional<uint64_t> get_bid_level_size(uint32_t price) const;
+    std::optional<uint64_t> get_ask_level_size(uint32_t price) const;
 
     void update_side(Side side, uint32_t price, int64_t delta);
 
@@ -39,19 +39,19 @@ class SymbolInfo {
 class OracleBook {
   public:
     void register_symbol(uint16_t loc);
-    bool is_registered(uint16_t loc);
+    bool is_registered(uint16_t loc) const;
 
     void add_order(uint64_t order_ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
     void execute_order(uint64_t order_ref, uint16_t loc, uint32_t exec_qty);
     void replace_order(uint64_t old_ref, uint64_t new_ref, uint16_t loc, uint32_t new_price, uint32_t new_qty);
     void delete_order(uint16_t loc, uint64_t order_ref);
 
-    std::optional<uint32_t> get_best_bid(uint16_t loc);
-    std::optional<uint32_t> get_best_ask(uint16_t loc);
+    std::optional<uint32_t> get_best_bid(uint16_t loc) const;
+    std::optional<uint32_t> get_best_ask(uint16_t loc) const;
 
-    std::vector<uint64_t> get_refs();
-    std::vector<uint16_t> get_locs();
-    bool contains_order(uint64_t ref) { return order_map.contains(ref); }
+    std::vector<uint64_t> get_refs() const;
+    std::vector<uint16_t> get_locs() const;
+    bool contains_order(uint64_t ref) const { return order_map.contains(ref); }
 
     const Order &get_order(uint64_t ref) const { return order_map.at(ref); }
     char get_order_side(uint64_t ref) const { return get_order(ref).side == Side::Bid ? 'B' : 'S'; }

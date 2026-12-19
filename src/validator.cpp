@@ -46,7 +46,7 @@ void OracleValidator::register_symbol([[maybe_unused]] uint64_t ts, uint16_t loc
     activity_map.try_emplace(loc, SymbolActivity{true, ts});
 }
 
-bool OracleValidator::is_registered(uint16_t loc) { return oracle.is_registered(loc); }
+bool OracleValidator::is_registered(uint16_t loc) const { return oracle.is_registered(loc); }
 
 void OracleValidator::on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty) {
     oracle.add_order(ref, loc, side, price, qty);

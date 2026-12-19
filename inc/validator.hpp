@@ -24,7 +24,7 @@
 class OracleValidator {
   public:
     void register_symbol(uint64_t ts, uint16_t loc);
-    bool is_registered(uint16_t loc);
+    bool is_registered(uint16_t loc) const;
 
     void on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
     void on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
@@ -58,7 +58,7 @@ template <InspectableBook B> class DiffValidator {
     void diff_check(uint16_t loc);
 
     void register_symbol(uint64_t ts, uint16_t loc);
-    bool is_registered(uint16_t loc);
+    bool is_registered(uint16_t loc) const;
 
     void on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty);
     void on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
