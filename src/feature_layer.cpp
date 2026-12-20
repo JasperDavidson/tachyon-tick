@@ -11,7 +11,7 @@
 void *Arena::allocate(std::size_t size, std::size_t align) {
     void *p = cur_;
     if (!std::align(align, size, p, left_)) { // doesn't fit in this block
-        // NOTE: This currently wastes the current allocated block if the new feature is too large. Optimize to keep
+        // NOTE: This currently wastes the current allocated block if the new node is too large. Optimize to keep
         // behind the block that doesn't fit in the future
         std::size_t n = std::max(kBlock, size + align);
         blocks_.push_back(std::make_unique<std::byte[]>(n));
@@ -25,8 +25,8 @@ void *Arena::allocate(std::size_t size, std::size_t align) {
     return p;
 }
 
-void FeatureLayer::register_to_plan(PlanId plan, uint16_t loc, FeatureId f_id) {
-    planner_.register_to_plan(plan, loc, f_id);
+void FeatureLayer::register_to_plan(PlanId plan, uint16_t loc, NodeId n_id) {
+    planner_.register_to_plan(plan, loc, n_id);
 }
 
 void FeatureLayer::build_plans() { planner_.create_plans(); }

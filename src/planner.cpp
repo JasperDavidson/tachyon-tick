@@ -9,71 +9,71 @@
 #include "planner.hpp"
 #include "types.hpp"
 
-std::vector<Step> Plan::create_plan(const std::vector<std::vector<FeatureId>> &deps_map,
+std::vector<Step> Plan::create_plan(const std::vector<std::vector<NodeId>> &deps_map,
                                     const std::vector<Entry> &entries) && {
     std::vector<Step> plan_steps;
-    std::unordered_map<FeatureId, FeatureId>
-        indegree_map; // use same FeatureId type to guarantee can represent connections
-    std::unordered_map<FeatureId, std::vector<FeatureId>> deps;
+    std::unordered_map<NodeId, NodeId>
+        indegree_map; // use same NodeId type to guarantee can represent connections
+    std::unordered_map<NodeId, std::vector<NodeId>> deps;
 
-    std::unordered_set<FeatureId> needed_features(features.begin(), features.end());
-    std::vector<FeatureId> f_stack(features.begin(), features.end());
-    while (!f_stack.empty()) {
-        FeatureId cur_f = f_stack.back();
-        f_stack.pop_back();
-        for (FeatureId dep : deps_map[cur_f]) {
-            if (needed_features.insert(dep).second)
-                f_stack.push_back(dep);
+    std::unordered_set<NodeId> needed_nodes(nodes.begin(), nodes.end());
+    std::vector<NodeId> n_stack(nodes.begin(), nodes.end());
+    while (!n_stack.empty()) {
+        NodeId cur_n = n_stack.back();
+        n_stack.pop_back();
+        for (NodeId dep : deps_map[cur_n]) {
+            if (needed_nodes.insert(dep).second)
+                n_stack.push_back(dep);
         }
     }
 
-    for (FeatureId f_id : needed_features) {
-        indegree_map[f_id] = 0;
+    for (NodeId n_id : needed_nodes) {
+        indegree_map[n_id] = 0;
     }
 
-    for (FeatureId f_id : needed_features) {
-        for (FeatureId parent : deps_map.at(f_id)) {
+    for (NodeId n_id : needed_nodes) {
+        for (NodeId parent : deps_map.at(n_id)) {
             assert(indegree_map.contains(parent)); // Ensure that all a childs parent is contained in the graph
-            deps[parent].push_back(f_id);
-            ++indegree_map[f_id];
+            deps[parent].push_back(n_id);
+            ++indegree_map[n_id];
         }
     }
 
-    std::deque<FeatureId> topo_queue;
-    [[maybe_unused]] size_t f_count = 0; // only read by the assert below
-    for (const auto &[f_id, cnt] : indegree_map) {
+    std::deque<NodeId> topo_queue;
+    [[maybe_unused]] size_t n_count = 0; // only read by the assert below
+    for (const auto &[n_id, cnt] : indegree_map) {
         if (cnt == 0)
-            topo_queue.push_back(f_id);
+            topo_queue.push_back(n_id);
     }
     while (!topo_queue.empty()) {
-        FeatureId next_fid = topo_queue.front();
+        NodeId next_nid = topo_queue.front();
         topo_queue.pop_front();
-        ++f_count;
+        ++n_count;
 
-        const Entry &next_entry = entries[next_fid];
-        if (features.contains(next_fid) && next_entry.handler != nullptr) {
+        const Entry &next_entry = entries[next_nid];
+        if (nodes.contains(next_nid) && next_entry.handler != nullptr) {
             plan_steps.push_back({next_entry.handler, next_entry.obj});
         }
-        if (deps[next_fid].size() > 0) {
+        if (deps[next_nid].size() > 0) {
             plan_steps.push_back({next_entry.eval, next_entry.obj});
         }
 
-        for (FeatureId child_fid : deps[next_fid]) {
-            --indegree_map[child_fid];
-            if (indegree_map[child_fid] == 0) {
-                topo_queue.push_back(child_fid);
+        for (NodeId child_nid : deps[next_nid]) {
+            --indegree_map[child_nid];
+            if (indegree_map[child_nid] == 0) {
+                topo_queue.push_back(child_nid);
             }
         }
     }
-    assert(f_count ==
-           needed_features.size()); // Ensure all visited features have been added, meaning there are no cycles
+    assert(n_count ==
+           needed_nodes.size()); // Ensure all visited nodes have been added, meaning there are no cycles
 
     return plan_steps;
 }
 
-void Planner::register_to_plan(PlanId plan, uint16_t loc, FeatureId f_id) {
+void Planner::register_to_plan(PlanId plan, uint16_t loc, NodeId n_id) {
     assert(!plans_created_);
-    event_plans_[{plan, loc}].features.insert(f_id);
+    event_plans_[{plan, loc}].nodes.insert(n_id);
 }
 
 void Planner::create_plans() {

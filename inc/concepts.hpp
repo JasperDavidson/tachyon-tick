@@ -51,14 +51,14 @@ concept InspectableBook = Book<B> && requires(const B &b, uint64_t ref, uint16_t
     { b.get_ask_levels(loc) } -> std::same_as<const std::map<uint32_t, uint64_t> &>;
 };
 
-template <typename F>
-concept FeatureNode = requires(F &f, const F &cf) {
-    typename F::value_type;
-    typename F::sources;
-    f.eval();
-    { cf.get() } -> std::convertible_to<const typename F::value_type>;
-    { cf.id() } -> std::same_as<FeatureId>;
+template <typename N>
+concept PlanNode = requires(N &n, const N &cn) {
+    typename N::value_type;
+    typename N::sources;
+    n.eval();
+    { cn.get() } -> std::convertible_to<const typename N::value_type>;
+    { cn.id() } -> std::same_as<NodeId>;
 };
 
-template <typename F>
-concept HasHandler = FeatureNode<F> && requires(F &f) { f.handler(); };
+template <typename N>
+concept HasHandler = PlanNode<N> && requires(N &n) { n.handler(); };

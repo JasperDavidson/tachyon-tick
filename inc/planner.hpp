@@ -16,17 +16,17 @@ class Plan {
   private:
     friend class Planner;
 
-    std::unordered_set<FeatureId> features;
+    std::unordered_set<NodeId> nodes;
 
-    std::vector<Step> create_plan(const std::vector<std::vector<FeatureId>> &deps_map,
+    std::vector<Step> create_plan(const std::vector<std::vector<NodeId>> &deps_map,
                                   const std::vector<Entry> &entries) &&;
 };
 
 class Planner {
   public:
-    template <FeatureNode F> void register_feature(F &f, std::vector<FeatureId> &&deps);
+    template <PlanNode N> void register_node(N &n, std::vector<NodeId> &&deps);
 
-    void register_to_plan(PlanId plan, uint16_t loc, FeatureId f_id);
+    void register_to_plan(PlanId plan, uint16_t loc, NodeId n_id);
 
     void create_plans();
 
@@ -49,9 +49,9 @@ class Planner {
     // Indexed by [PlanId][loc]; each inner vector is sized to the largest registered loc + 1 for that PlanId
     std::array<std::vector<std::vector<Step>>, static_cast<size_t>(PlanId::Count)> plan_steps_;
 
-    // Below indexed by FeatureId
+    // Below indexed by NodeId
     std::vector<Entry> entries_;
-    std::vector<std::vector<FeatureId>> deps_map_;
+    std::vector<std::vector<NodeId>> deps_map_;
 };
 
 #include "planner.tpp"

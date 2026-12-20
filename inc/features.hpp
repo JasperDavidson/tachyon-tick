@@ -1,27 +1,13 @@
 #pragma once
 
 #include "concepts.hpp"
+#include "node.hpp"
 #include "oracle_book.hpp"
 #include "types.hpp"
 #include <cstdint>
 #include <optional>
 
-// Note that copy and move construction/assignment is deleted to ensure only feature references are passed
-
-struct FeatureBase {
-  public:
-    FeatureId id() const { return id_; }
-
-    FeatureBase() = default;
-    FeatureBase(const FeatureBase &) = delete;
-    FeatureBase &operator=(const FeatureBase &) = delete;
-
-  private:
-    FeatureId id_ = 0;
-    friend class FeatureLayer;
-};
-
-struct Mid : FeatureBase {
+struct Mid : NodeBase {
   public:
     using value_type = std::optional<uint64_t>;
     using sources = type_list<OracleBook>;
@@ -48,4 +34,4 @@ struct Mid : FeatureBase {
     value_type mid_;
 };
 
-static_assert(FeatureNode<Mid>, "Mid must satisfy the FeatureNode concept");
+static_assert(PlanNode<Mid>, "Mid must satisfy the PlanNode concept");

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <utility>
 
-using FeatureId = uint16_t;
+using NodeId = uint16_t;
 enum class PlanId : uint8_t { Add, Execute, ExecuteWithPrice, Cancel, Delete, Replace, Trade, Count };
 // Requires PlanId values to be contiguous from 0 with Count last
 template <std::size_t... Is> constexpr auto make_plan_ids(std::index_sequence<Is...>) {

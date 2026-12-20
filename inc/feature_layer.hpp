@@ -24,9 +24,9 @@ class Arena {
 
 class FeatureLayer {
   public:
-    template <FeatureNode F, typename... Args> F &make(Args &&...args);
+    template <PlanNode N, typename... Args> N &make(Args &&...args);
 
-    void register_to_plan(PlanId plan, uint16_t loc, FeatureId f_id);
+    void register_to_plan(PlanId plan, uint16_t loc, NodeId n_id);
 
     void build_plans();
 
@@ -44,21 +44,21 @@ class FeatureLayer {
     void on_action(uint64_t ts, uint16_t loc, char trading_state);
 
     // Delete FeatureLayer copy/assignment construction
-    // Feature objects own a reference to objects in sources_, and if the FeatureLayer was copied these addreses would
+    // Node objects own a reference to objects in sources_, and if the FeatureLayer was copied these addreses would
     // be invalidated
     FeatureLayer() = default;
     FeatureLayer(const FeatureLayer &) = delete;
     FeatureLayer &operator=(const FeatureLayer &) = delete;
 
   private:
-    FeatureId next_id_ = 0;
+    NodeId next_id_ = 0;
     std::tuple<OracleBook> sources_;
     Arena arena_;
     Planner planner_;
 
-    template <FeatureNode F, typename... Args> F &emplace(Args &&...args);
+    template <PlanNode N, typename... Args> N &emplace(Args &&...args);
 
-    template <FeatureNode F, typename... Ss, typename... Args> F &make_impl(type_list<Ss...>, Args &&...args);
+    template <PlanNode N, typename... Ss, typename... Args> N &make_impl(type_list<Ss...>, Args &&...args);
 };
 
 #include "feature_layer.tpp"
