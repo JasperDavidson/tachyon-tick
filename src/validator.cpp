@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <string>
 
+#include "concepts.hpp"
+#include "oracle_book.hpp"
 #include "validator.hpp"
 
 /*
@@ -21,10 +23,10 @@ How will we check our two core invariants?
 static_assert(EventSink<OracleValidator>, "The oracle validator must satisfy the Event Sink concept");
 
 void OracleValidator::uncrossed_invariant_check(uint64_t ts, [[maybe_unused]] const char *caller, uint16_t loc) {
-    const auto &loc_activity = activity_map[loc];
+    const auto &loc_activity = activity_map_[loc];
     if (loc_activity.trading && loc_activity.last_resumed + 10000000 < ts) {
-        [[maybe_unused]] auto bid = oracle.get_best_bid(loc);
-        [[maybe_unused]] auto ask = oracle.get_best_ask(loc);
+        [[maybe_unused]] auto bid = oracle_.get_best_bid(loc);
+        [[maybe_unused]] auto ask = oracle_.get_best_ask(loc);
 
         INVARIANT_MSG(!bid || !ask || *bid < *ask, "Uncrossed-book invariant violated after %s (bid=%u, ask=%u)",
                       caller, *bid, *ask);
@@ -32,57 +34,57 @@ void OracleValidator::uncrossed_invariant_check(uint64_t ts, [[maybe_unused]] co
 }
 
 void OracleValidator::matching_invariant_check(uint64_t ts, uint64_t ref, uint16_t loc) {
-    const auto &loc_activity = activity_map[loc];
+    const auto &loc_activity = activity_map_[loc];
     if (loc_activity.trading && loc_activity.last_resumed + 10000000 < ts) {
-        const Order &order = oracle.get_order(ref);
+        const Order &order = oracle_.get_order(ref);
         [[maybe_unused]] const auto best =
-            order.side == Side::Bid ? oracle.get_best_bid(loc) : oracle.get_best_ask(loc);
+            order.side == Side::Bid ? oracle_.get_best_bid(loc) : oracle_.get_best_ask(loc);
         INVARIANT_MSG(best == order.price, "Correct-matching invariant violated before execute_order (loc=%u)", loc);
     }
 }
 
 void OracleValidator::register_symbol([[maybe_unused]] uint64_t ts, uint16_t loc) {
-    oracle.register_symbol(loc);
-    activity_map.try_emplace(loc, SymbolActivity{true, ts});
+    oracle_.register_symbol(loc);
+    activity_map_.try_emplace(loc, SymbolActivity{true, ts});
 }
 
-bool OracleValidator::is_registered(uint16_t loc) const { return oracle.is_registered(loc); }
+bool OracleValidator::is_registered(uint16_t loc) const { return oracle_.is_registered(loc); }
 
 void OracleValidator::on_add(uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price, uint32_t qty) {
-    oracle.add_order(ref, loc, side, price, qty);
+    oracle_.add_order(ref, loc, side, price, qty);
     uncrossed_invariant_check(ts, "add_order", loc);
 }
 
 void OracleValidator::on_execute(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
     matching_invariant_check(ts, ref, loc);
-    oracle.execute_order(ref, loc, qty);
+    oracle_.execute_order(ref, loc, qty);
 }
 
 void OracleValidator::on_execute_with_price([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty,
                                             [[maybe_unused]] uint32_t exec_price, [[maybe_unused]] bool printable) {
     // Auction fills can arrive out of price priority. Reduce the resting order at its own price.
-    oracle.execute_order(ref, loc, qty);
+    oracle_.execute_order(ref, loc, qty);
 }
 
 void OracleValidator::on_cancel([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
-    oracle.execute_order(ref, loc, qty);
+    oracle_.execute_order(ref, loc, qty);
 }
 
 void OracleValidator::on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price,
                                  uint32_t qty) {
-    oracle.replace_order(ref, new_ref, loc, price, qty);
+    oracle_.replace_order(ref, new_ref, loc, price, qty);
     uncrossed_invariant_check(ts, "replace_order", loc);
 }
 
 void OracleValidator::on_delete([[maybe_unused]] uint64_t ts, uint16_t loc, uint64_t ref) {
-    oracle.delete_order(loc, ref);
+    oracle_.delete_order(loc, ref);
 }
 
 void OracleValidator::on_action(uint64_t ts, uint16_t loc, char trading_state) {
     if (trading_state == 'T') {
-        if (!activity_map[loc].trading)
-            activity_map[loc] = SymbolActivity{true, ts};
+        if (!activity_map_[loc].trading)
+            activity_map_[loc] = SymbolActivity{true, ts};
     } else { // some sort of halt (halt, pause, quotations, etc.) -> auction
-        activity_map[loc].trading = false;
+        activity_map_[loc].trading = false;
     }
 }

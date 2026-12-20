@@ -4,8 +4,9 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <span>
 #include <vector>
+
+#include "types.hpp"
 
 template <typename S>
 concept EventSink = requires(S &s, const S &cs, uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, char side,
@@ -51,21 +52,13 @@ concept InspectableBook = Book<B> && requires(const B &b, uint64_t ref, uint16_t
 };
 
 template <typename F>
-concept Feature = requires(F &f, const F &cf) {
+concept FeatureNode = requires(F &f, const F &cf) {
     typename F::value_type;
     typename F::sources;
     f.eval();
     { cf.get() } -> std::convertible_to<const typename F::value_type>;
-    { cf.dependencies() } -> std::same_as<std::span<const uint16_t>>;
+    { cf.id() } -> std::same_as<FeatureId>;
 };
 
 template <typename F>
-concept HasHandler = Feature<F> && requires(F &f) { f.handler(); };
-
-template <typename L>
-concept FeatureLayer = EventSink<L> && requires(L &l) {
-    l.order_book;
-    // will have stuff like add to plan, etc. as well
-};
-
-template <typename... Ts> struct type_list {};
+concept HasHandler = FeatureNode<F> && requires(F &f) { f.handler(); };

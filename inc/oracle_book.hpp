@@ -28,12 +28,12 @@ class SymbolInfo {
 
     void update_side(Side side, uint32_t price, int64_t delta);
 
-    const std::map<uint32_t, uint64_t> &get_bid_levels() const { return bid_levels; }
-    const std::map<uint32_t, uint64_t> &get_ask_levels() const { return ask_levels; }
+    const std::map<uint32_t, uint64_t> &get_bid_levels() const { return bid_levels_; }
+    const std::map<uint32_t, uint64_t> &get_ask_levels() const { return ask_levels_; }
 
   private:
-    std::map<uint32_t, uint64_t> bid_levels; // <price, qty>
-    std::map<uint32_t, uint64_t> ask_levels;
+    std::map<uint32_t, uint64_t> bid_levels_; // <price, qty>
+    std::map<uint32_t, uint64_t> ask_levels_;
 };
 
 class OracleBook {
@@ -51,9 +51,9 @@ class OracleBook {
 
     std::vector<uint64_t> get_refs() const;
     std::vector<uint16_t> get_locs() const;
-    bool contains_order(uint64_t ref) const { return order_map.contains(ref); }
+    bool contains_order(uint64_t ref) const { return order_map_.contains(ref); }
 
-    const Order &get_order(uint64_t ref) const { return order_map.at(ref); }
+    const Order &get_order(uint64_t ref) const { return order_map_.at(ref); }
     char get_order_side(uint64_t ref) const { return get_order(ref).side == Side::Bid ? 'B' : 'S'; }
     uint32_t get_order_price(uint64_t ref) const { return get_order(ref).price; }
     uint32_t get_order_qty(uint64_t ref) const { return get_order(ref).qty; }
@@ -64,8 +64,8 @@ class OracleBook {
   private:
     void insert_order(uint64_t order_ref, uint16_t loc, Side side, uint32_t price, uint32_t qty);
 
-    std::unordered_map<uint64_t, Order> order_map;
-    std::unordered_map<uint16_t, SymbolInfo> symbol_map;
+    std::unordered_map<uint64_t, Order> order_map_;
+    std::unordered_map<uint16_t, SymbolInfo> symbol_map_;
 };
 
 static_assert(InspectableBook<OracleBook>, "Oracle must satisfy the Inspectable Book concept");

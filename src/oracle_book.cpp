@@ -16,38 +16,41 @@
 
 #include "oracle_book.hpp"
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <stdexcept>
+#include <vector>
 
 // SymbolInfo
 
 std::optional<uint32_t> SymbolInfo::get_best_bid() const {
-    if (bid_levels.empty())
+    if (bid_levels_.empty())
         return std::nullopt;
-    return bid_levels.rbegin()->first;
+    return bid_levels_.rbegin()->first;
 }
 
 std::optional<uint32_t> SymbolInfo::get_best_ask() const {
-    if (ask_levels.empty())
+    if (ask_levels_.empty())
         return std::nullopt;
-    return ask_levels.begin()->first;
+    return ask_levels_.begin()->first;
 }
 
 std::optional<uint64_t> SymbolInfo::get_bid_level_size(uint32_t price) const {
-    auto price_it = bid_levels.find(price);
-    if (price_it == bid_levels.end())
+    auto price_it = bid_levels_.find(price);
+    if (price_it == bid_levels_.end())
         return std::nullopt;
     return price_it->second;
 }
 
 std::optional<uint64_t> SymbolInfo::get_ask_level_size(uint32_t price) const {
-    auto price_it = ask_levels.find(price);
-    if (price_it == ask_levels.end())
+    auto price_it = ask_levels_.find(price);
+    if (price_it == ask_levels_.end())
         return std::nullopt;
     return price_it->second;
 }
 
 void SymbolInfo::update_side(Side side, uint32_t price, int64_t delta) {
-    auto &levels = side == Side::Bid ? bid_levels : ask_levels;
+    auto &levels = side == Side::Bid ? bid_levels_ : ask_levels_;
     if (delta >= 0) {
         if (delta > 0)
             levels[price] += static_cast<uint64_t>(delta);
@@ -67,63 +70,63 @@ void SymbolInfo::update_side(Side side, uint32_t price, int64_t delta) {
 
 // OracleBook
 
-void OracleBook::register_symbol(uint16_t loc) { symbol_map.try_emplace(loc); }
-bool OracleBook::is_registered(uint16_t loc) const { return symbol_map.contains(loc); };
+void OracleBook::register_symbol(uint16_t loc) { symbol_map_.try_emplace(loc); }
+bool OracleBook::is_registered(uint16_t loc) const { return symbol_map_.contains(loc); };
 
 void OracleBook::add_order(uint64_t order_ref, uint16_t loc, char side, uint32_t price, uint32_t qty) {
     insert_order(order_ref, loc, side == 'B' ? Side::Bid : Side::Ask, price, qty);
 }
 
 void OracleBook::insert_order(uint64_t order_ref, uint16_t loc, Side side, uint32_t price, uint32_t qty) {
-    SymbolInfo &order_sym = symbol_map.at(loc);
+    SymbolInfo &order_sym = symbol_map_.at(loc);
     order_sym.update_side(side, price, qty);
 
-    order_map.try_emplace(order_ref, side, price, qty);
+    order_map_.try_emplace(order_ref, side, price, qty);
 }
 
 void OracleBook::execute_order(uint64_t order_ref, uint16_t loc, uint32_t exec_qty) {
-    Order &updated_order = order_map.at(order_ref);
+    Order &updated_order = order_map_.at(order_ref);
     if (exec_qty > updated_order.qty)
         throw std::underflow_error("Execution exceeds remaining order quantity");
     if (updated_order.qty == exec_qty) {
         delete_order(loc, order_ref);
         return;
     }
-    SymbolInfo &order_sym = symbol_map.at(loc);
+    SymbolInfo &order_sym = symbol_map_.at(loc);
 
     order_sym.update_side(updated_order.side, updated_order.price, -static_cast<int64_t>(exec_qty));
     updated_order.qty -= exec_qty;
 }
 
 void OracleBook::replace_order(uint64_t old_ref, uint64_t new_ref, uint16_t loc, uint32_t new_price, uint32_t new_qty) {
-    Order &rep_order = order_map.at(old_ref);
+    Order &rep_order = order_map_.at(old_ref);
     insert_order(new_ref, loc, rep_order.side, new_price, new_qty);
     delete_order(loc, old_ref);
 }
 
 void OracleBook::delete_order(uint16_t loc, uint64_t order_ref) {
-    Order &del_order = order_map.at(order_ref);
-    SymbolInfo &order_sym = symbol_map.at(loc);
+    Order &del_order = order_map_.at(order_ref);
+    SymbolInfo &order_sym = symbol_map_.at(loc);
 
     order_sym.update_side(del_order.side, del_order.price, -static_cast<int64_t>(del_order.qty));
-    order_map.erase(order_ref);
+    order_map_.erase(order_ref);
 }
 
 std::optional<uint32_t> OracleBook::get_best_bid(uint16_t loc) const {
-    const SymbolInfo &sym_info = symbol_map.at(loc);
+    const SymbolInfo &sym_info = symbol_map_.at(loc);
     return sym_info.get_best_bid();
 }
 
 std::optional<uint32_t> OracleBook::get_best_ask(uint16_t loc) const {
-    const SymbolInfo &sym_info = symbol_map.at(loc);
+    const SymbolInfo &sym_info = symbol_map_.at(loc);
     return sym_info.get_best_ask();
 }
 
 std::vector<uint64_t> OracleBook::get_refs() const {
     std::vector<uint64_t> order_refs;
-    order_refs.reserve(order_map.size());
+    order_refs.reserve(order_map_.size());
 
-    for (const auto &[ref, order] : order_map)
+    for (const auto &[ref, order] : order_map_)
         order_refs.push_back(ref);
 
     return order_refs;
@@ -131,20 +134,20 @@ std::vector<uint64_t> OracleBook::get_refs() const {
 
 std::vector<uint16_t> OracleBook::get_locs() const {
     std::vector<uint16_t> locs;
-    locs.reserve(symbol_map.size());
+    locs.reserve(symbol_map_.size());
 
-    for (const auto &[loc, symbol] : symbol_map)
+    for (const auto &[loc, symbol] : symbol_map_)
         locs.push_back(loc);
 
     return locs;
 }
 
 const std::map<uint32_t, uint64_t> &OracleBook::get_bid_levels(uint16_t loc) const {
-    const auto &sym_info = symbol_map.at(loc);
+    const auto &sym_info = symbol_map_.at(loc);
     return sym_info.get_bid_levels();
 }
 
 const std::map<uint32_t, uint64_t> &OracleBook::get_ask_levels(uint16_t loc) const {
-    const auto &sym_info = symbol_map.at(loc);
+    const auto &sym_info = symbol_map_.at(loc);
     return sym_info.get_ask_levels();
 }

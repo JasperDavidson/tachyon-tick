@@ -1,5 +1,6 @@
 #pragma once
 
+#include "concepts.hpp"
 #include "oracle_book.hpp"
 #include <cstdint>
 #include <cstdio>
@@ -41,8 +42,8 @@ class OracleValidator {
         uint64_t last_resumed;
     };
 
-    std::unordered_map<uint32_t, SymbolActivity> activity_map;
-    OracleBook oracle;
+    std::unordered_map<uint32_t, SymbolActivity> activity_map_;
+    OracleBook oracle_;
 
     void uncrossed_invariant_check(uint64_t ts, const char *caller, uint16_t loc);
     void matching_invariant_check(uint64_t ts, uint64_t ref, uint16_t loc);
@@ -53,7 +54,7 @@ class OracleValidator {
 
 template <InspectableBook B> class DiffValidator {
   public:
-    explicit DiffValidator(B &&book) : book(std::move(book)) {}
+    explicit DiffValidator(B &&book) : book_(std::move(book)) {}
 
     void diff_check(uint16_t loc);
 
@@ -70,8 +71,8 @@ template <InspectableBook B> class DiffValidator {
     void on_action(uint64_t ts, uint16_t loc, char trading_state);
 
   private:
-    OracleBook oracle;
-    B book;
+    OracleBook oracle_;
+    B book_;
 };
 
 #include "validator.tpp"

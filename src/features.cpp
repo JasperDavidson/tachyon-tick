@@ -1,34 +1,48 @@
 #include "concepts.hpp"
 #include "oracle_book.hpp"
+#include "types.hpp"
 #include <cstdint>
-#include <vector>
+#include <optional>
 
-struct Mid {
+// Note that copy and move construction/assignment is deleted to ensure only feature references are passed
+
+struct FeatureBase {
   public:
-    using value_type = uint32_t;
-    using sources = type_list<OracleBook>;
+    FeatureId id() const { return id_; }
 
-    OracleBook book;
-    uint16_t loc;
-
-    Mid(const OracleBook &book, uint16_t loc) : book(book), loc(loc) {};
-
-    void eval() {
-        std::optional<uint32_t> best_bid_opt = book.get_best_bid(loc);
-        std::optional<uint32_t> best_ask_opt = book.get_best_ask(loc);
-
-        uint32_t best_bid = best_bid_opt.has_value() ? best_bid_opt.value() : 0;
-        uint32_t best_ask = best_ask_opt.has_value() ? best_ask_opt.value() : 0;
-
-        mid = (best_bid + best_ask) / 2;
-    };
-
-    value_type get() const { return mid; }
-    std::span<const uint16_t> dependencies() const { return std::span{depend_on}; };
+    FeatureBase() = default;
+    FeatureBase(const FeatureBase &) = delete;
+    FeatureBase &operator=(const FeatureBase &) = delete;
 
   private:
-    std::vector<uint16_t> depend_on;
-    value_type mid;
+    FeatureId id_ = 0;
+    friend class FeatureLayer;
 };
 
-static_assert(Feature<Mid>, "Mid must satisfy the Feature concept");
+struct Mid : FeatureBase {
+  public:
+    using value_type = std::optional<uint64_t>;
+    using sources = type_list<OracleBook>;
+
+    Mid(const OracleBook &book, uint16_t loc) : book_(book), loc_(loc) {};
+
+    void eval() {
+        std::optional<uint32_t> best_bid_opt = book_.get_best_bid(loc_);
+        std::optional<uint32_t> best_ask_opt = book_.get_best_ask(loc_);
+
+        if (!best_bid_opt.has_value() || !best_ask_opt.has_value()) {
+            sum_ = std::nullopt;
+        } else {
+            sum_ = (best_bid_opt.value() + best_ask_opt.value()) / 2;
+        }
+    };
+
+    value_type get() const { return sum_; }
+
+  private:
+    const OracleBook &book_;
+    uint16_t loc_;
+    value_type sum_;
+};
+
+static_assert(FeatureNode<Mid>, "Mid must satisfy the FeatureNode concept");

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "concepts.hpp"
 #include "parser.hpp"
 
 // How do we want to architect the parser?
@@ -20,6 +21,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -42,12 +44,12 @@ inline uint64_t ItchParser::read_arb_byteswap(const void *src, size_t offset, si
 }
 
 int ItchParser::parse(EventSink auto &s) {
-    std::ifstream file(itch_path, std::ios::binary);
+    std::ifstream file(itch_path_, std::ios::binary);
     if (!file) {
         std::cerr << "Failed to read file";
         return -1;
     }
-    const auto file_size = std::filesystem::file_size(itch_path);
+    const auto file_size = std::filesystem::file_size(itch_path_);
     std::vector<char> buffer(file_size);
 
     if (file.read(buffer.data(), file_size)) {
@@ -72,7 +74,7 @@ int ItchParser::parse(EventSink auto &s) {
         }
 
         char msg_type = buffer[offset];
-        ++type_count[msg_type];
+        ++type_count_[msg_type];
 
         uint16_t stock = read_arb_byteswap(buffer.data(), offset + 1, 2);
         // 'R' does the registering, and 'S' is market-wide so it always has a locate of 0
@@ -133,7 +135,7 @@ int ItchParser::parse(EventSink auto &s) {
         offset += msg_len;
     }
 
-    for (const auto &[msg_type, cnt] : type_count) {
+    for (const auto &[msg_type, cnt] : type_count_) {
         printf("msg_type = %c, count = %zu\n", msg_type, cnt);
     }
 
