@@ -14,11 +14,13 @@ int main(int argc, char **argv) {
     FeatureLayer layer;
 
     constexpr uint16_t kAaplLoc = 24; // AAPL's stock locate in S120825
-    Mid &aapl_mid = layer.make<Mid>(kAaplLoc); // lazy, so it needs no plan
+    Mid &aapl_mid = layer.make<Mid>(kAaplLoc);
 
     layer.build_plans(); // plans must exist before any event runs one
     parser.parse(layer);
 
+    // Nothing depends on Mid yet, so no plan evals it; pull it once by hand the way a model plan would
+    aapl_mid.eval();
     if (auto mid = aapl_mid.get())
         std::println("AAPL final mid = {}", *mid);
     else

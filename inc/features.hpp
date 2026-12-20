@@ -28,21 +28,24 @@ struct Mid : FeatureBase {
 
     Mid(const OracleBook &book, uint16_t loc) : book_(book), loc_(loc) {};
 
-    // Lazy: the value is computed from the book on get(), so there's nothing to do per event
-    value_type get() const {
+    // Run by the plan only when a dependent (model, recorder, ...) needs the value; get() returns the cache
+    void eval() {
         std::optional<uint32_t> best_bid_opt = book_.get_best_bid(loc_);
         std::optional<uint32_t> best_ask_opt = book_.get_best_ask(loc_);
 
         if (!best_bid_opt.has_value() || !best_ask_opt.has_value()) {
-            return std::nullopt;
+            mid_ = std::nullopt;
+        } else {
+            mid_ = (uint64_t{best_bid_opt.value()} + best_ask_opt.value()) / 2;
         }
-        uint64_t sum = uint64_t{best_bid_opt.value()} + best_ask_opt.value();
-        return sum / 2;
     }
+
+    value_type get() const { return mid_; }
 
   private:
     const OracleBook &book_;
     uint16_t loc_;
+    value_type mid_;
 };
 
 static_assert(FeatureNode<Mid>, "Mid must satisfy the FeatureNode concept");

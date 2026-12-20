@@ -16,10 +16,7 @@ template <FeatureNode F> void Planner::register_feature(F &f, std::vector<Featur
     if constexpr (HasHandler<F>) {
         h = +[](void *p) { return static_cast<F *>(p)->handler(); };
     }
-    Fn e = nullptr;
-    if constexpr (HasEval<F>) {
-        e = +[](void *p) { return static_cast<F *>(p)->eval(); };
-    }
+    Fn e = +[](void *p) { return static_cast<F *>(p)->eval(); };
     entries_.push_back({h, e, &f});
     deps_map_.push_back(std::move(deps));
 }

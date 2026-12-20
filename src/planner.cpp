@@ -54,7 +54,7 @@ std::vector<Step> Plan::create_plan(const std::vector<std::vector<FeatureId>> &d
         if (features.contains(next_fid) && next_entry.handler != nullptr) {
             plan_steps.push_back({next_entry.handler, next_entry.obj});
         }
-        if (deps[next_fid].size() > 0 && next_entry.eval != nullptr) {
+        if (deps[next_fid].size() > 0) {
             plan_steps.push_back({next_entry.eval, next_entry.obj});
         }
 
@@ -71,18 +71,21 @@ std::vector<Step> Plan::create_plan(const std::vector<std::vector<FeatureId>> &d
     return plan_steps;
 }
 
-void Planner::register_to_plan(PlanId plan, FeatureId f_id) {
+void Planner::register_to_plan(PlanId plan, uint16_t loc, FeatureId f_id) {
     assert(!plans_created_);
-    event_plans_[static_cast<size_t>(plan)].features.insert(f_id);
+    event_plans_[{plan, loc}].features.insert(f_id);
 }
 
 void Planner::create_plans() {
     assert(!plans_created_);
 
-    for (PlanId id : plan_ids) {
-        size_t idx = static_cast<size_t>(id);
-        Plan &p = event_plans_[idx];
-        plan_steps_[idx] = std::move(p).create_plan(deps_map_, entries_);
+    for (auto &[key, p] : event_plans_) {
+        const auto [plan, loc] = key;
+        std::vector<std::vector<Step>> &by_loc = plan_steps_[static_cast<size_t>(plan)];
+        if (by_loc.size() <= loc)
+            by_loc.resize(size_t{loc} + 1);
+        by_loc[loc] = std::move(p).create_plan(deps_map_, entries_);
     }
+    event_plans_.clear();
     plans_created_ = true;
 }

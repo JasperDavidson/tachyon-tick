@@ -26,7 +26,7 @@ class FeatureLayer {
   public:
     template <FeatureNode F, typename... Args> F &make(Args &&...args);
 
-    void register_to_plan(PlanId plan, FeatureId f_id);
+    void register_to_plan(PlanId plan, uint16_t loc, FeatureId f_id);
 
     void build_plans();
 
