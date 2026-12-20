@@ -38,6 +38,11 @@ class Arena {
 
 class FeatureLayer {
   public:
+    template <FeatureNode F, typename... Args> F &make(Args &&...args) {
+        return make_impl<F>(typename F::sources{}, std::forward<Args>(args)...);
+    }
+
+  private:
     template <FeatureNode F, typename... Args> F &emplace(Args &&...args) {
         std::vector<FeatureId> deps;
         auto record = [&](const auto &a) {
@@ -61,11 +66,6 @@ class FeatureLayer {
         return emplace<F>(std::get<Ss>(sources_)..., std::forward<Args>(args)...);
     }
 
-    template <FeatureNode F, typename... Args> F &make(Args &&...args) {
-        return make_impl<F>(typename F::sources{}, std::forward<Args>(args)...);
-    }
-
-  private:
     FeatureId next_id_ = 0;
     std::tuple<OracleBook> sources_;
     Arena arena_;
