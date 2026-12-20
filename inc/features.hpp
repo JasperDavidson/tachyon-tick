@@ -1,3 +1,5 @@
+#pragma once
+
 #include "concepts.hpp"
 #include "oracle_book.hpp"
 #include "types.hpp"
@@ -26,23 +28,21 @@ struct Mid : FeatureBase {
 
     Mid(const OracleBook &book, uint16_t loc) : book_(book), loc_(loc) {};
 
-    void eval() {
+    // Lazy: the value is computed from the book on get(), so there's nothing to do per event
+    value_type get() const {
         std::optional<uint32_t> best_bid_opt = book_.get_best_bid(loc_);
         std::optional<uint32_t> best_ask_opt = book_.get_best_ask(loc_);
 
         if (!best_bid_opt.has_value() || !best_ask_opt.has_value()) {
-            sum_ = std::nullopt;
-        } else {
-            sum_ = (best_bid_opt.value() + best_ask_opt.value()) / 2;
+            return std::nullopt;
         }
-    };
-
-    value_type get() const { return sum_; }
+        uint64_t sum = uint64_t{best_bid_opt.value()} + best_ask_opt.value();
+        return sum / 2;
+    }
 
   private:
     const OracleBook &book_;
     uint16_t loc_;
-    value_type sum_;
 };
 
 static_assert(FeatureNode<Mid>, "Mid must satisfy the FeatureNode concept");

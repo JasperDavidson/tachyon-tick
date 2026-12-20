@@ -55,10 +55,12 @@ template <typename F>
 concept FeatureNode = requires(F &f, const F &cf) {
     typename F::value_type;
     typename F::sources;
-    f.eval();
     { cf.get() } -> std::convertible_to<const typename F::value_type>;
     { cf.id() } -> std::same_as<FeatureId>;
 };
 
 template <typename F>
 concept HasHandler = FeatureNode<F> && requires(F &f) { f.handler(); };
+
+template <typename F>
+concept HasEval = FeatureNode<F> && requires(F &f) { f.eval(); };

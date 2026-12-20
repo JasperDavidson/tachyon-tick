@@ -15,7 +15,7 @@ struct Order {
     uint32_t qty;
     Side side;
 
-    explicit Order(Side side, uint32_t price, uint32_t qty) : side(side), price(price), qty(qty) {}
+    explicit Order(Side side, uint32_t price, uint32_t qty) : price(price), qty(qty), side(side) {}
 };
 
 class SymbolInfo {

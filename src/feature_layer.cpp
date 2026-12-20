@@ -1,73 +1,76 @@
-#include "concepts.hpp"
-#include "oracle_book.hpp"
-#include "planner.hpp"
-#include "types.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
-#include <tuple>
-#include <type_traits>
-#include <utility>
-#include <vector>
 
-class Arena {
-    // Vector growing moves pointer addresses around, not underlying block addresses
-    std::vector<std::unique_ptr<std::byte[]>> blocks_;
-    std::byte *cur_ = nullptr;
-    std::size_t left_ = 0;
-    static constexpr std::size_t kBlock = 64 * 1024;
+#include "concepts.hpp"
+#include "feature_layer.hpp"
+#include "oracle_book.hpp"
+#include "types.hpp"
 
-  public:
-    void *allocate(std::size_t size, std::size_t align) {
-        void *p = cur_;
-        if (!std::align(align, size, p, left_)) { // doesn't fit in this block
-            // NOTE: This currently wastes the current allocated block if the new feature is too large. Optimize to keep
-            // behind the block that doesn't fit in the future
-            std::size_t n = std::max(kBlock, size + align);
-            blocks_.push_back(std::make_unique<std::byte[]>(n));
-            cur_ = blocks_.back().get();
-            left_ = n;
-            p = cur_;
-            std::align(align, size, p, left_);
-        }
-        cur_ = static_cast<std::byte *>(p) + size;
-        left_ -= size;
-        return p;
+void *Arena::allocate(std::size_t size, std::size_t align) {
+    void *p = cur_;
+    if (!std::align(align, size, p, left_)) { // doesn't fit in this block
+        // NOTE: This currently wastes the current allocated block if the new feature is too large. Optimize to keep
+        // behind the block that doesn't fit in the future
+        std::size_t n = std::max(kBlock, size + align);
+        blocks_.push_back(std::make_unique<std::byte[]>(n));
+        cur_ = blocks_.back().get();
+        left_ = n;
+        p = cur_;
+        std::align(align, size, p, left_);
     }
-};
+    cur_ = static_cast<std::byte *>(p) + size;
+    left_ -= size;
+    return p;
+}
 
-class FeatureLayer {
-  public:
-    template <FeatureNode F, typename... Args> F &make(Args &&...args) {
-        return make_impl<F>(typename F::sources{}, std::forward<Args>(args)...);
-    }
+void FeatureLayer::register_to_plan(PlanId plan, FeatureId f_id) { planner_.register_to_plan(plan, f_id); }
 
-  private:
-    template <FeatureNode F, typename... Args> F &emplace(Args &&...args) {
-        std::vector<FeatureId> deps;
-        auto record = [&](const auto &a) {
-            using A = std::remove_cvref_t<decltype(a)>;
-            if constexpr (FeatureNode<A>) {
-                deps.push_back(a.id());
-            }
-        };
+void FeatureLayer::build_plans() { planner_.create_plans(); }
 
-        (record(args), ...);
+void FeatureLayer::register_symbol([[maybe_unused]] uint64_t ts, uint16_t loc) {
+    std::get<OracleBook>(sources_).register_symbol(loc);
+}
 
-        void *feature_addr = arena_.allocate(sizeof(F), alignof(F));
-        F *f = std::construct_at(static_cast<F *>(feature_addr), std::forward<Args>(args)...);
+bool FeatureLayer::is_registered(uint16_t loc) const { return std::get<OracleBook>(sources_).is_registered(loc); }
 
-        f->id_ = next_id_++;
-        planner_.register_feature(*f, std::move(deps));
-        return *f;
-    }
+void FeatureLayer::on_add([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price,
+                          uint32_t qty) {
+    std::get<OracleBook>(sources_).add_order(ref, loc, side, price, qty);
+    planner_.run_plan(PlanId::Add);
+}
 
-    template <FeatureNode F, typename... Ss, typename... Args> F &make_impl(type_list<Ss...>, Args &&...args) {
-        return emplace<F>(std::get<Ss>(sources_)..., std::forward<Args>(args)...);
-    }
+void FeatureLayer::on_execute([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
+    std::get<OracleBook>(sources_).execute_order(ref, loc, qty);
+    planner_.run_plan(PlanId::Execute);
+}
 
-    FeatureId next_id_ = 0;
-    std::tuple<OracleBook> sources_;
-    Arena arena_;
-    Planner planner_;
-};
+void FeatureLayer::on_execute_with_price([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty,
+                                         [[maybe_unused]] uint32_t price, [[maybe_unused]] bool printable) {
+    // Auction fills can arrive out of price priority; reduce the resting order at its own price
+    std::get<OracleBook>(sources_).execute_order(ref, loc, qty);
+    planner_.run_plan(PlanId::ExecuteWithPrice);
+}
+
+void FeatureLayer::on_cancel([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
+    std::get<OracleBook>(sources_).execute_order(ref, loc, qty);
+    planner_.run_plan(PlanId::Cancel);
+}
+
+void FeatureLayer::on_replace([[maybe_unused]] uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc,
+                              uint32_t price, uint32_t qty) {
+    std::get<OracleBook>(sources_).replace_order(ref, new_ref, loc, price, qty);
+    planner_.run_plan(PlanId::Replace);
+}
+
+void FeatureLayer::on_delete([[maybe_unused]] uint64_t ts, uint16_t loc, uint64_t ref) {
+    std::get<OracleBook>(sources_).delete_order(loc, ref);
+    planner_.run_plan(PlanId::Delete);
+}
+
+// Trading-state changes don't touch the book and have no plan
+void FeatureLayer::on_action([[maybe_unused]] uint64_t ts, [[maybe_unused]] uint16_t loc,
+                             [[maybe_unused]] char trading_state) {}
+
+static_assert(EventSink<FeatureLayer>, "FeatureLayer must satisfy the Event Sink concept");
