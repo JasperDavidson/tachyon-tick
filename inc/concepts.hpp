@@ -52,12 +52,17 @@ concept InspectableBook = Book<B> && requires(const B &b, uint64_t ref, uint16_t
 };
 
 template <typename N>
-concept PlanNode = requires(N &n, const N &cn) {
+concept PlanNode = requires(const N &cn) {
+    typename N::resources;
+    { cn.id() } -> std::same_as<NodeId>;
+};
+
+// Nodes that produce a value for dependents: eval() caches it, get() returns the cache
+template <typename N>
+concept HasValue = PlanNode<N> && requires(N &n, const N &cn) {
     typename N::value_type;
-    typename N::sources;
     n.eval();
     { cn.get() } -> std::convertible_to<const typename N::value_type>;
-    { cn.id() } -> std::same_as<NodeId>;
 };
 
 template <typename N>

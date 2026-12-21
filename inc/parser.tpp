@@ -19,6 +19,7 @@
 
 #include <bit>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -61,6 +62,7 @@ int ItchParser::parse(EventSink auto &s) {
 
     size_t offset = 0;
     while (offset + 2 <= buffer.size()) {
+        clock_info_.last_recv = std::chrono::steady_clock::now();
         size_t msg_len = read_arb_byteswap(buffer.data(), offset, 2);
         offset += 2;
 
@@ -84,6 +86,7 @@ int ItchParser::parse(EventSink auto &s) {
         }
 
         uint64_t timestamp = read_arb_byteswap(buffer.data(), offset + 5, 6);
+        clock_info_.last_exchange_ts = timestamp;
         if (msg_type == 'A' || msg_type == 'F') {
             uint64_t order_ref = read_arb_byteswap(buffer.data(), offset + 11, 8);
             char side = buffer[offset + 19];

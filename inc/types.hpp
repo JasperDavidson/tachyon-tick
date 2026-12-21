@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <utility>
 
@@ -23,4 +24,9 @@ struct Entry {
     Fn handler;
     Fn eval;
     void *obj;
+};
+
+struct ClockInfo {
+    uint64_t last_exchange_ts;
+    std::chrono::steady_clock::time_point last_recv;
 };

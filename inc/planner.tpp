@@ -16,7 +16,10 @@ template <PlanNode N> void Planner::register_node(N &n, std::vector<NodeId> &&de
     if constexpr (HasHandler<N>) {
         h = +[](void *p) { return static_cast<N *>(p)->handler(); };
     }
-    Fn e = +[](void *p) { return static_cast<N *>(p)->eval(); };
+    Fn e = nullptr;
+    if constexpr (HasValue<N>) {
+        e = +[](void *p) { return static_cast<N *>(p)->eval(); };
+    }
     entries_.push_back({h, e, &n});
     deps_map_.push_back(std::move(deps));
 }

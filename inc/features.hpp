@@ -10,7 +10,7 @@
 struct Mid : NodeBase {
   public:
     using value_type = std::optional<uint64_t>;
-    using sources = type_list<OracleBook>;
+    using resources = type_list<OracleBook>;
 
     Mid(const OracleBook &book, uint16_t loc) : book_(book), loc_(loc) {};
 
@@ -34,4 +34,4 @@ struct Mid : NodeBase {
     value_type mid_;
 };
 
-static_assert(PlanNode<Mid>, "Mid must satisfy the PlanNode concept");
+static_assert(HasValue<Mid>, "Mid must satisfy the HasValue concept");

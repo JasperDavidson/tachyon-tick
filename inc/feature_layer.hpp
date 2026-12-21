@@ -1,14 +1,20 @@
 #pragma once
 
+#include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include "concepts.hpp"
+#include "model_nodes.hpp"
 #include "oracle_book.hpp"
 #include "planner.hpp"
+#include "record_sink.hpp"
 #include "types.hpp"
 
 class Arena {
@@ -22,9 +28,20 @@ class Arena {
     void *allocate(std::size_t size, std::size_t align);
 };
 
-class FeatureLayer {
+// Rs are the resources nodes can request by type through their `resources` list; the layer owns them. OracleBook is
+// required since the EventSink handlers write every event into it
+template <typename... Rs> class FeatureLayer {
+    static_assert((std::is_same_v<Rs, OracleBook> + ...) == 1, "FeatureLayer needs exactly one OracleBook resource");
+
   public:
     template <PlanNode N, typename... Args> N &make(Args &&...args);
+    // Mid is the Recorder's required input; nodes are the extra features in each record
+    template <typename... Ns> Recorder<Ns...> &make_recorder(const Mid &mid, const Ns &...nodes) {
+        // Every recorder writes into the one sink, so records of different sizes would interleave
+        assert(!recorder_made_);
+        recorder_made_ = true;
+        return make<Recorder<Ns...>>(mid, nodes...);
+    };
 
     void register_to_plan(PlanId plan, uint16_t loc, NodeId n_id);
 
@@ -44,21 +61,31 @@ class FeatureLayer {
     void on_action(uint64_t ts, uint16_t loc, char trading_state);
 
     // Delete FeatureLayer copy/assignment construction
-    // Node objects own a reference to objects in sources_, and if the FeatureLayer was copied these addreses would
+    // Node objects own a reference to objects in resources_, and if the FeatureLayer was copied these addreses would
     // be invalidated
-    FeatureLayer() = default;
+    FeatureLayer(const ClockInfo &clock_info, const std::filesystem::path &record_path)
+        : clock_info_(clock_info), recording_buffer_(record_path) {}
     FeatureLayer(const FeatureLayer &) = delete;
     FeatureLayer &operator=(const FeatureLayer &) = delete;
 
   private:
     NodeId next_id_ = 0;
-    std::tuple<OracleBook> sources_;
+    std::tuple<Rs...> resources_;
     Arena arena_;
+    const ClockInfo &clock_info_;
+    RecordSink recording_buffer_;
+    bool recorder_made_ = false;
+
     Planner planner_;
 
     template <PlanNode N, typename... Args> N &emplace(Args &&...args);
 
     template <PlanNode N, typename... Ss, typename... Args> N &make_impl(type_list<Ss...>, Args &&...args);
+
+    template <typename S> auto &resource();
+
+    OracleBook &book() { return std::get<OracleBook>(resources_); }
+    const OracleBook &book() const { return std::get<OracleBook>(resources_); }
 };
 
 #include "feature_layer.tpp"

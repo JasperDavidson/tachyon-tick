@@ -2,6 +2,8 @@
 
 #include "types.hpp"
 
+template <typename... Rs> class FeatureLayer;
+
 // Note that copy and move construction/assignment is deleted to ensure only node references are passed
 
 struct NodeBase {
@@ -14,5 +16,5 @@ struct NodeBase {
 
   private:
     NodeId id_ = 0;
-    friend class FeatureLayer;
+    template <typename... Rs> friend class FeatureLayer;
 };
