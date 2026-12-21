@@ -6,7 +6,8 @@
 #include <utility>
 
 using NodeId = uint16_t;
-enum class PlanId : uint8_t { Add, Execute, ExecuteWithPrice, Cancel, Delete, Replace, Trade, Count };
+// Prediction runs after a book event's own plan, only when that event changed the symbol's top of book
+enum class PlanId : uint8_t { Add, Execute, ExecuteWithPrice, Cancel, Delete, Replace, Trade, Prediction, Count };
 // Requires PlanId values to be contiguous from 0 with Count last
 template <std::size_t... Is> constexpr auto make_plan_ids(std::index_sequence<Is...>) {
     return std::array{static_cast<PlanId>(Is)...};

@@ -27,6 +27,7 @@ struct Mid : NodeBase {
     }
 
     value_type get() const { return mid_; }
+    uint16_t loc() const { return loc_; }
 
   private:
     const OracleBook &book_;

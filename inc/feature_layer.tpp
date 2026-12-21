@@ -58,6 +58,19 @@ template <typename... Rs> template <typename S> auto &FeatureLayer<Rs...>::resou
         return std::get<S>(resources_);
 }
 
+template <typename... Rs> void FeatureLayer<Rs...>::check_top_of_book(uint16_t loc) {
+    // Skips the book lookup for symbols nothing predicts on
+    if (!planner_.has_plan(PlanId::Prediction, loc))
+        return;
+
+    TopOfBook tob = book().get_top_of_book(loc);
+    TopOfBook &cached = tob_cache_[loc];
+    if (tob == cached)
+        return;
+    cached = tob;
+    planner_.run_plan(PlanId::Prediction, loc);
+}
+
 template <typename... Rs> void FeatureLayer<Rs...>::register_to_plan(PlanId plan, uint16_t loc, NodeId n_id) {
     planner_.register_to_plan(plan, loc, n_id);
 }
@@ -78,12 +91,14 @@ void FeatureLayer<Rs...>::on_add([[maybe_unused]] uint64_t ts, uint64_t ref, uin
                                  uint32_t qty) {
     book().add_order(ref, loc, side, price, qty);
     planner_.run_plan(PlanId::Add, loc);
+    check_top_of_book(loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_execute([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
     book().execute_order(ref, loc, qty);
     planner_.run_plan(PlanId::Execute, loc);
+    check_top_of_book(loc);
 }
 
 template <typename... Rs>
@@ -93,12 +108,14 @@ void FeatureLayer<Rs...>::on_execute_with_price([[maybe_unused]] uint64_t ts, ui
     // Auction fills can arrive out of price priority; reduce the resting order at its own price
     book().execute_order(ref, loc, qty);
     planner_.run_plan(PlanId::ExecuteWithPrice, loc);
+    check_top_of_book(loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_cancel([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
     book().execute_order(ref, loc, qty);
     planner_.run_plan(PlanId::Cancel, loc);
+    check_top_of_book(loc);
 }
 
 template <typename... Rs>
@@ -106,12 +123,14 @@ void FeatureLayer<Rs...>::on_replace([[maybe_unused]] uint64_t ts, uint64_t ref,
                                      uint32_t price, uint32_t qty) {
     book().replace_order(ref, new_ref, loc, price, qty);
     planner_.run_plan(PlanId::Replace, loc);
+    check_top_of_book(loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_delete([[maybe_unused]] uint64_t ts, uint16_t loc, uint64_t ref) {
     book().delete_order(loc, ref);
     planner_.run_plan(PlanId::Delete, loc);
+    check_top_of_book(loc);
 }
 
 // Trading-state changes don't touch the book and have no plan

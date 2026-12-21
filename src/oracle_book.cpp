@@ -122,6 +122,23 @@ std::optional<uint32_t> OracleBook::get_best_ask(uint16_t loc) const {
     return sym_info.get_best_ask();
 }
 
+TopOfBook OracleBook::get_top_of_book(uint16_t loc) const {
+    const SymbolInfo &sym_info = symbol_map_.at(loc);
+    const std::map<uint32_t, uint64_t> &bids = sym_info.get_bid_levels();
+    const std::map<uint32_t, uint64_t> &asks = sym_info.get_ask_levels();
+
+    TopOfBook tob;
+    if (!bids.empty()) {
+        tob.bid_price = bids.rbegin()->first;
+        tob.bid_qty = bids.rbegin()->second;
+    }
+    if (!asks.empty()) {
+        tob.ask_price = asks.begin()->first;
+        tob.ask_qty = asks.begin()->second;
+    }
+    return tob;
+}
+
 std::vector<uint64_t> OracleBook::get_refs() const {
     std::vector<uint64_t> order_refs;
     order_refs.reserve(order_map_.size());

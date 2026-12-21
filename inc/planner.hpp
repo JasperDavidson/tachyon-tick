@@ -30,6 +30,11 @@ class Planner {
 
     void create_plans();
 
+    bool has_plan(PlanId plan, uint16_t loc) const {
+        const std::vector<std::vector<Step>> &by_loc = plan_steps_[static_cast<size_t>(plan)];
+        return loc < by_loc.size() && !by_loc[loc].empty();
+    }
+
     // runs once per event on the hot path
     void run_plan(PlanId plan, uint16_t loc) {
         assert(plans_created_);

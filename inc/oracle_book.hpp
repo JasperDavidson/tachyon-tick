@@ -10,6 +10,16 @@
 
 enum class Side : uint8_t { Bid, Ask };
 
+// Best price and resting qty on each side; an empty side has no price and qty 0
+struct TopOfBook {
+    std::optional<uint32_t> bid_price;
+    uint64_t bid_qty = 0;
+    std::optional<uint32_t> ask_price;
+    uint64_t ask_qty = 0;
+
+    bool operator==(const TopOfBook &) const = default;
+};
+
 struct Order {
     uint32_t price;
     uint32_t qty;
@@ -48,6 +58,7 @@ class OracleBook {
 
     std::optional<uint32_t> get_best_bid(uint16_t loc) const;
     std::optional<uint32_t> get_best_ask(uint16_t loc) const;
+    TopOfBook get_top_of_book(uint16_t loc) const;
 
     std::vector<uint64_t> get_refs() const;
     std::vector<uint16_t> get_locs() const;

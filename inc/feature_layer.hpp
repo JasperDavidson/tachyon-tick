@@ -1,13 +1,14 @@
 #pragma once
 
-#include <cassert>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <stdexcept>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 #include "concepts.hpp"
@@ -35,12 +36,16 @@ template <typename... Rs> class FeatureLayer {
 
   public:
     template <PlanNode N, typename... Args> N &make(Args &&...args);
-    // Mid is the Recorder's required input; nodes are the extra features in each record
+    // Mid is the Recorder's required input and sets its symbol; nodes are the extra features in each record. The
+    // recorder is registered on that symbol's Prediction plan, so it records every top-of-book change for it
     template <typename... Ns> Recorder<Ns...> &make_recorder(const Mid &mid, const Ns &...nodes) {
         // Every recorder writes into the one sink, so records of different sizes would interleave
-        assert(!recorder_made_);
+        if (recorder_made_)
+            throw std::logic_error("FeatureLayer supports only one Recorder");
         recorder_made_ = true;
-        return make<Recorder<Ns...>>(mid, nodes...);
+        Recorder<Ns...> &r = make<Recorder<Ns...>>(mid, nodes...);
+        register_to_plan(PlanId::Prediction, mid.loc(), r.id());
+        return r;
     };
 
     void register_to_plan(PlanId plan, uint16_t loc, NodeId n_id);
@@ -75,6 +80,8 @@ template <typename... Rs> class FeatureLayer {
     const ClockInfo &clock_info_;
     RecordSink recording_buffer_;
     bool recorder_made_ = false;
+    // Last top of book seen per symbol that has a Prediction plan
+    std::unordered_map<uint16_t, TopOfBook> tob_cache_;
 
     Planner planner_;
 
@@ -83,6 +90,9 @@ template <typename... Rs> class FeatureLayer {
     template <PlanNode N, typename... Ss, typename... Args> N &make_impl(type_list<Ss...>, Args &&...args);
 
     template <typename S> auto &resource();
+
+    // Runs the Prediction plan for loc if this event changed its best price or qty on either side
+    void check_top_of_book(uint16_t loc);
 
     OracleBook &book() { return std::get<OracleBook>(resources_); }
     const OracleBook &book() const { return std::get<OracleBook>(resources_); }
