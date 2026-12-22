@@ -5,23 +5,24 @@
 #include "node.hpp"
 #include "record_sink.hpp"
 #include "types.hpp"
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <limits>
 #include <optional>
 
-inline float to_float(uint64_t num) { return static_cast<float>(num); }
+template <typename T> float to_float(T num) { return static_cast<float>(num); }
 
-inline float to_float(std::optional<uint64_t> opt) {
+template <typename T> float to_float(std::optional<T> opt) {
     if (!opt.has_value())
         return std::numeric_limits<float>::quiet_NaN();
     return to_float(opt.value());
 }
 
 // Written once at the start of the record file so readers get the stride and feature count from the file itself.
-// Bump kVersion whenever the Record layout changes
+// Bump kVersion whenever the Record layout or the meaning of a field changes
 struct RecordFileHeader {
-    static constexpr uint32_t kVersion = 1;
+    static constexpr uint32_t kVersion = 2; // 2: mid2 is bid + ask; version 1 stored the mid itself, rounded down
 
     char magic[4] = {'T', 'R', 'E', 'C'};
     uint32_t version = kVersion;
@@ -30,11 +31,19 @@ struct RecordFileHeader {
 };
 static_assert(sizeof(RecordFileHeader) == 16, "Readers expect a 16-byte header");
 
+// Only FeatureLayer can create this, so a Recorder can only be built through make_recorder, which enforces one
+// recorder per layer
+class RecorderKey {
+    RecorderKey() = default;
+    template <typename... Rs> friend class FeatureLayer;
+};
+
 template <typename... Ns> struct Recorder : NodeBase {
     using resources = type_list<ClockInfo, RecordSink>;
+    static constexpr std::array plans{PlanId::Prediction};
 
     // Want this to accept any number of other nodes as arguments
-    explicit Recorder(const ClockInfo &clock_info, RecordSink &sink, const Mid &mid, const Ns &...nodes)
+    explicit Recorder(const ClockInfo &clock_info, RecordSink &sink, RecorderKey, const Mid &mid, const Ns &...nodes)
         : clock_info_(clock_info), sink_(sink), mid_(mid), inputs_(nodes...) {
         // Checked here because the class is only complete inside member bodies; runs once per instantiation
         static_assert(PlanNode<Recorder> && HasHandler<Recorder>, "Recorder must be a PlanNode with a handler");
@@ -73,6 +82,8 @@ template <typename... Ns> struct Recorder : NodeBase {
 
         sink_.append(&rec, sizeof(rec));
     }
+
+    uint16_t loc() const { return mid_.loc(); }
 
   private:
     const ClockInfo &clock_info_;

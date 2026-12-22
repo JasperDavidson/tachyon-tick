@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <vector>
@@ -20,6 +21,7 @@ concept EventSink = requires(S &s, const S &cs, uint64_t ts, uint64_t ref, uint6
     s.on_cancel(ts, ref, loc, qty);
     s.on_replace(ts, ref, new_ref, loc, price, qty);
     s.on_delete(ts, loc, ref);
+    s.on_trade(ts, loc, price, qty);
 
     s.on_action(ts, loc, trading_state);
 };
@@ -67,3 +69,10 @@ concept HasValue = PlanNode<N> && requires(N &n, const N &cn) {
 
 template <typename N>
 concept HasHandler = PlanNode<N> && requires(N &n) { n.handler(); };
+
+// Nodes with a handler() list the plans it runs on for loc(); FeatureLayer::make registers them
+template <typename N>
+concept DeclaresPlans = PlanNode<N> && requires(const N &cn) {
+    { *std::begin(N::plans) } -> std::convertible_to<PlanId>;
+    { cn.loc() } -> std::same_as<uint16_t>;
+};

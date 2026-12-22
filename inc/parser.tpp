@@ -118,6 +118,12 @@ int ItchParser::parse(EventSink auto &s) {
             uint32_t new_price = read_arb_byteswap(buffer.data(), offset + 31, 4);
 
             s.on_replace(timestamp, old_ref, new_ref, stock, new_price, new_qty);
+        } else if (msg_type == 'P') {
+            // Side (offset 19) is always 'B' regardless of the actual side, so it isn't passed on
+            uint32_t qty = read_arb_byteswap(buffer.data(), offset + 20, 4);
+            uint32_t price = read_arb_byteswap(buffer.data(), offset + 32, 4);
+
+            s.on_trade(timestamp, stock, price, qty);
         } else if (msg_type == 'H') {
             // - 'H' = halted, 'P' = paused, 'Q' = quotation only, 'T' = trading
             char trading_state = buffer[offset + 19];

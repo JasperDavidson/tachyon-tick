@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "concepts.hpp"
+#include "event_data.hpp"
 #include "feature_layer.hpp"
 #include "types.hpp"
 
@@ -21,6 +22,7 @@ template <typename... Rs>
 template <PlanNode N, typename... Args>
 N &FeatureLayer<Rs...>::emplace(Args &&...args) {
     static_assert(std::is_trivially_destructible_v<N>);
+    static_assert(HasHandler<N> == DeclaresPlans<N>, "A node needs both handler() and plans/loc(), or neither");
 
     std::vector<NodeId> deps;
     auto record = [&](const auto &a) {
@@ -39,6 +41,10 @@ N &FeatureLayer<Rs...>::emplace(Args &&...args) {
 
     n->id_ = next_id_++;
     planner_.register_node(*n, std::move(deps));
+    if constexpr (HasHandler<N>) {
+        for (PlanId plan : N::plans)
+            planner_.register_to_plan(plan, n->loc(), n->id());
+    }
     return *n;
 }
 
@@ -54,25 +60,31 @@ template <typename... Rs> template <typename S> auto &FeatureLayer<Rs...>::resou
         return clock_info_;
     else if constexpr (std::is_same_v<S, RecordSink>)
         return recording_buffer_;
+    else if constexpr (std::is_same_v<S, EventData>)
+        return event_;
     else
         return std::get<S>(resources_);
 }
 
-template <typename... Rs> void FeatureLayer<Rs...>::check_top_of_book(uint16_t loc) {
-    // Skips the book lookup for symbols nothing predicts on
-    if (!planner_.has_plan(PlanId::Prediction, loc))
-        return;
-
-    TopOfBook tob = book().get_top_of_book(loc);
-    TopOfBook &cached = tob_cache_[loc];
-    if (tob == cached)
-        return;
-    cached = tob;
-    planner_.run_plan(PlanId::Prediction, loc);
+template <typename... Rs> void FeatureLayer<Rs...>::capture_event(uint16_t loc, EventData event) {
+    event_ = event;
+    event_.prev_tob = book().get_top_of_book(loc);
 }
 
-template <typename... Rs> void FeatureLayer<Rs...>::register_to_plan(PlanId plan, uint16_t loc, NodeId n_id) {
-    planner_.register_to_plan(plan, loc, n_id);
+template <typename... Rs>
+void FeatureLayer<Rs...>::capture_removal(PlanId type, uint16_t loc, uint64_t ref, uint32_t qty, bool printable) {
+    const Order &order = book().get_order(ref);
+    capture_event(loc, {.type = type, .side = order.side, .price = order.price, .qty = qty, .printable = printable});
+}
+
+template <typename... Rs> void FeatureLayer<Rs...>::run_plans(PlanId type, uint16_t loc) {
+    if (!planner_.has_any_plan(loc))
+        return;
+
+    planner_.run_plan(type, loc);
+    // Skips the book lookup for symbols nothing predicts on
+    if (planner_.has_plan(PlanId::Prediction, loc) && book().get_top_of_book(loc) != event_.prev_tob)
+        planner_.run_plan(PlanId::Prediction, loc);
 }
 
 template <typename... Rs> void FeatureLayer<Rs...>::build_plans() { planner_.create_plans(); }
@@ -89,48 +101,72 @@ template <typename... Rs> bool FeatureLayer<Rs...>::is_registered(uint16_t loc) 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_add([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, char side, uint32_t price,
                                  uint32_t qty) {
+    if (planner_.has_any_plan(loc))
+        capture_event(loc, {.type = PlanId::Add,
+                            .side = side == 'B' ? Side::Bid : Side::Ask,
+                            .price = price,
+                            .qty = qty});
     book().add_order(ref, loc, side, price, qty);
-    planner_.run_plan(PlanId::Add, loc);
-    check_top_of_book(loc);
+    run_plans(PlanId::Add, loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_execute([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
+    if (planner_.has_any_plan(loc))
+        capture_removal(PlanId::Execute, loc, ref, qty);
     book().execute_order(ref, loc, qty);
-    planner_.run_plan(PlanId::Execute, loc);
-    check_top_of_book(loc);
+    run_plans(PlanId::Execute, loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_execute_with_price([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc,
-                                                uint32_t qty, [[maybe_unused]] uint32_t price,
-                                                [[maybe_unused]] bool printable) {
+                                                uint32_t qty, [[maybe_unused]] uint32_t price, bool printable) {
+    if (planner_.has_any_plan(loc))
+        capture_removal(PlanId::ExecuteWithPrice, loc, ref, qty, printable);
     // Auction fills can arrive out of price priority; reduce the resting order at its own price
     book().execute_order(ref, loc, qty);
-    planner_.run_plan(PlanId::ExecuteWithPrice, loc);
-    check_top_of_book(loc);
+    run_plans(PlanId::ExecuteWithPrice, loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_cancel([[maybe_unused]] uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty) {
+    if (planner_.has_any_plan(loc))
+        capture_removal(PlanId::Cancel, loc, ref, qty);
     book().execute_order(ref, loc, qty);
-    planner_.run_plan(PlanId::Cancel, loc);
-    check_top_of_book(loc);
+    run_plans(PlanId::Cancel, loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_replace([[maybe_unused]] uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc,
                                      uint32_t price, uint32_t qty) {
+    if (planner_.has_any_plan(loc)) {
+        const Order &old = book().get_order(ref);
+        capture_event(loc, {.type = PlanId::Replace,
+                            .side = old.side,
+                            .price = price,
+                            .qty = qty,
+                            .old_price = old.price,
+                            .old_qty = old.qty});
+    }
     book().replace_order(ref, new_ref, loc, price, qty);
-    planner_.run_plan(PlanId::Replace, loc);
-    check_top_of_book(loc);
+    run_plans(PlanId::Replace, loc);
 }
 
 template <typename... Rs>
 void FeatureLayer<Rs...>::on_delete([[maybe_unused]] uint64_t ts, uint16_t loc, uint64_t ref) {
+    if (planner_.has_any_plan(loc))
+        capture_removal(PlanId::Delete, loc, ref, book().get_order(ref).qty);
     book().delete_order(loc, ref);
-    planner_.run_plan(PlanId::Delete, loc);
-    check_top_of_book(loc);
+    run_plans(PlanId::Delete, loc);
+}
+
+// Non-displayed trades don't touch the book, so this never reaches the Prediction plan
+template <typename... Rs>
+void FeatureLayer<Rs...>::on_trade([[maybe_unused]] uint64_t ts, uint16_t loc, uint32_t price, uint32_t qty) {
+    if (!planner_.has_any_plan(loc))
+        return;
+    capture_event(loc, {.type = PlanId::Trade, .price = price, .qty = qty});
+    planner_.run_plan(PlanId::Trade, loc);
 }
 
 // Trading-state changes don't touch the book and have no plan

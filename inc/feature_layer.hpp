@@ -8,10 +8,10 @@
 #include <stdexcept>
 #include <tuple>
 #include <type_traits>
-#include <unordered_map>
 #include <vector>
 
 #include "concepts.hpp"
+#include "event_data.hpp"
 #include "model_nodes.hpp"
 #include "oracle_book.hpp"
 #include "planner.hpp"
@@ -35,20 +35,17 @@ template <typename... Rs> class FeatureLayer {
     static_assert((std::is_same_v<Rs, OracleBook> + ...) == 1, "FeatureLayer needs exactly one OracleBook resource");
 
   public:
+    // Also registers the node on the plans it declares, if it has a handler
     template <PlanNode N, typename... Args> N &make(Args &&...args);
     // Mid is the Recorder's required input and sets its symbol; nodes are the extra features in each record. The
-    // recorder is registered on that symbol's Prediction plan, so it records every top-of-book change for it
+    // recorder runs on that symbol's Prediction plan, so it records every top-of-book change for it
     template <typename... Ns> Recorder<Ns...> &make_recorder(const Mid &mid, const Ns &...nodes) {
         // Every recorder writes into the one sink, so records of different sizes would interleave
         if (recorder_made_)
             throw std::logic_error("FeatureLayer supports only one Recorder");
         recorder_made_ = true;
-        Recorder<Ns...> &r = make<Recorder<Ns...>>(mid, nodes...);
-        register_to_plan(PlanId::Prediction, mid.loc(), r.id());
-        return r;
+        return make<Recorder<Ns...>>(RecorderKey{}, mid, nodes...);
     };
-
-    void register_to_plan(PlanId plan, uint16_t loc, NodeId n_id);
 
     void build_plans();
 
@@ -62,6 +59,7 @@ template <typename... Rs> class FeatureLayer {
     void on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
     void on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price, uint32_t qty);
     void on_delete(uint64_t ts, uint16_t loc, uint64_t ref);
+    void on_trade(uint64_t ts, uint16_t loc, uint32_t price, uint32_t qty);
 
     void on_action(uint64_t ts, uint16_t loc, char trading_state);
 
@@ -80,8 +78,7 @@ template <typename... Rs> class FeatureLayer {
     const ClockInfo &clock_info_;
     RecordSink recording_buffer_;
     bool recorder_made_ = false;
-    // Last top of book seen per symbol that has a Prediction plan
-    std::unordered_map<uint16_t, TopOfBook> tob_cache_;
+    EventData event_;
 
     Planner planner_;
 
@@ -91,8 +88,13 @@ template <typename... Rs> class FeatureLayer {
 
     template <typename S> auto &resource();
 
-    // Runs the Prediction plan for loc if this event changed its best price or qty on either side
-    void check_top_of_book(uint16_t loc);
+    // Stores the event for nodes to read. Must be called before the book applies it, and only for locs with a plan
+    void capture_event(uint16_t loc, EventData event);
+    // capture_event for events that remove qty from a resting order
+    void capture_removal(PlanId type, uint16_t loc, uint64_t ref, uint32_t qty, bool printable = true);
+
+    // Runs the event's own plan, then the Prediction plan if the event changed the best price or qty on either side
+    void run_plans(PlanId type, uint16_t loc);
 
     OracleBook &book() { return std::get<OracleBook>(resources_); }
     const OracleBook &book() const { return std::get<OracleBook>(resources_); }

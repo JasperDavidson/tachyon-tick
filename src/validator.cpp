@@ -80,6 +80,10 @@ void OracleValidator::on_delete([[maybe_unused]] uint64_t ts, uint16_t loc, uint
     oracle_.delete_order(loc, ref);
 }
 
+// Non-displayed trades don't touch the book
+void OracleValidator::on_trade([[maybe_unused]] uint64_t ts, [[maybe_unused]] uint16_t loc,
+                               [[maybe_unused]] uint32_t price, [[maybe_unused]] uint32_t qty) {}
+
 void OracleValidator::on_action(uint64_t ts, uint16_t loc, char trading_state) {
     if (trading_state == 'T') {
         if (!activity_map_[loc].trading)

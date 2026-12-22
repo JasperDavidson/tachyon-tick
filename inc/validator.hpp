@@ -34,6 +34,7 @@ class OracleValidator {
     void on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
     void on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price, uint32_t qty);
     void on_delete(uint64_t ts, uint16_t loc, uint64_t ref);
+    void on_trade(uint64_t ts, uint16_t loc, uint32_t price, uint32_t qty);
     void on_action(uint64_t ts, uint16_t loc, char trading_state);
 
   private:
@@ -68,6 +69,7 @@ template <InspectableBook B> class DiffValidator {
     void on_cancel(uint64_t ts, uint64_t ref, uint16_t loc, uint32_t qty);
     void on_replace(uint64_t ts, uint64_t ref, uint64_t new_ref, uint16_t loc, uint32_t price, uint32_t qty);
     void on_delete(uint64_t ts, uint16_t loc, uint64_t ref);
+    void on_trade(uint64_t ts, uint16_t loc, uint32_t price, uint32_t qty);
     void on_action(uint64_t ts, uint16_t loc, char trading_state);
 
   private:

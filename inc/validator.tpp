@@ -137,6 +137,11 @@ void DiffValidator<B>::on_delete([[maybe_unused]] uint64_t ts, uint16_t loc, uin
     diff_check(loc);
 }
 
+// Non-displayed trades don't touch the book
+template <InspectableBook B>
+void DiffValidator<B>::on_trade([[maybe_unused]] uint64_t ts, [[maybe_unused]] uint16_t loc,
+                                [[maybe_unused]] uint32_t price, [[maybe_unused]] uint32_t qty) {}
+
 template <InspectableBook B>
 void DiffValidator<B>::on_action([[maybe_unused]] uint64_t ts, [[maybe_unused]] uint16_t loc,
                                  [[maybe_unused]] char trading_state) {}

@@ -85,6 +85,9 @@ void Planner::create_plans() {
         if (by_loc.size() <= loc)
             by_loc.resize(size_t{loc} + 1);
         by_loc[loc] = std::move(p).create_plan(deps_map_, entries_);
+        if (active_locs_.size() <= loc)
+            active_locs_.resize(size_t{loc} + 1);
+        active_locs_[loc] = true;
     }
     event_plans_.clear();
     plans_created_ = true;
